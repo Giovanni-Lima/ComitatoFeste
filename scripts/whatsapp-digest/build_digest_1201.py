@@ -2,14 +2,17 @@
 # -*- coding: utf-8 -*-
 """Digest del 2026-12-01 — solo dati di curatela, logica comune in digest_lib.py.
 
-Finestra 09:53-12:23 (export Dropbox delle 12:23, giornata ancora in
-corso). Emilio gira l'invito di Don Enzo per la Solennità dell'Immacolata
-Concezione (8 dicembre) e risponde a tre domande di Costance (orario del
-turno di Rosario del Comitato domenica 6/12, locandina per l'8 dicembre,
-età minima accettata dall'animazione di Capodanno). Antonio Sabatini
-conferma l'acquisto delle calze della Befana (0,4026€/pezzo, consegna in
-7/8 giorni); segue una discussione su un possibile prototipo (2-3 pezzi)
-da tenere esposto ai mercatini dell'8 dicembre. Nessuna menzione di
+Finestra 09:53-22:44 (giornata completa). Emilio gira l'invito di Don
+Enzo per la Solennità dell'Immacolata Concezione (8 dicembre) e risponde
+a tre domande di Costance (orario del turno di Rosario del Comitato
+domenica 6/12, locandina per l'8 dicembre, età minima accettata
+dall'animazione di Capodanno). Antonio Sabatini conferma l'acquisto delle
+calze della Befana (0,4026€/pezzo, consegna in 7/8 giorni) e condivide
+l'etichetta "Befana 2027" proposta (realizzata gratuitamente); segue una
+discussione su un possibile prototipo (2-3 pezzi) da tenere esposto ai
+mercatini dell'8 dicembre. Prosegue la raccolta sponsor per la Tombolata;
+in serata Emilio aggiorna l'elenco coppie per l'incontro di venerdì 4
+dicembre e si riparla delle cartelle della Tombolata. Nessuna menzione di
 Giovanni Lima.
 """
 import os
@@ -47,6 +50,38 @@ CURATED = {
         "(prezzo unitario 0,4026€, circa 2 centesimi di sconto), con "
         "consegna prevista in 7/8 giorni; il gruppo passa quindi a "
         "organizzare il riempimento (dolciumi)."),
+    ("12:39", "Antonio Sabatini"): ("info",
+        "Condivide (foto) la proposta di etichetta \"Befana 2027\" "
+        "per le calze, realizzata e offerta gratuitamente; il gruppo "
+        "la apprezza molto (Elvis, Daniele, Ilenia, Barbara, Cesare, "
+        "Costantino)."),
+    ("12:42", "Emanuele Sciarra"): ("domanda",
+        "Per Capodanno, segnala che gli è stato chiesto se ragazzi di "
+        "13-14 anni possano usufruire del menù bambino, dato che non "
+        "mangiano quanto un adulto: bisognerebbe passare dal Ragno per "
+        "chiarirlo con Gianvito. Lui questa settimana fa il turno "
+        "pomeriggio e non può andarci, chiede se qualcun altro può "
+        "occuparsene."),
+    ("18:08", "Serena Di Stefano"): ("info",
+        "Nuovo premio per la Tombolata: un tonico in farmacia, valore "
+        "10€."),
+    ("18:48", "Elvis Ippoliti"): ("info",
+        "Condivide (foto) il buono ritirato dal parrucchiere \"Color "
+        "Studio\" di San Benedetto dei Marsi, altro premio per la "
+        "Tombolata."),
+    ("20:52", "Emilio Caniglia"): ("domanda",
+        "Condivide (foto) l'elenco coppie aggiornato per l'incontro "
+        "sponsorizzato di venerdì 4 dicembre (9 coppie complete, più "
+        "Elvis e Costantino ancora senza partner) e chiede se ce ne "
+        "sono altre da aggiungere; Ilenia si propone da sola e fa "
+        "coppia con Elvis, Daniele si aggiunge con Jessica."),
+    ("21:31", "Elvis Ippoliti"): ("proposta",
+        "Ricorda che bisogna occuparsi anche delle cartelle per la "
+        "Tombolata e chiede se servono pure delle penne; Emanuele "
+        "ricondivide il link Amazon delle 600 cartelle a strappo già "
+        "proposte in precedenza "
+        "(https://amzn.eu/d/0eoDGMmI, domande sul prodotto: "
+        "https://amzn.eu/d/08ewcdY4)."),
 }
 
 AUDIO_MERGES = [
@@ -87,6 +122,17 @@ MEDIA_OVERRIDES = {
         "Locandina della Novena dell'Immacolata con il calendario dei "
         "turni di Rosario: il Comitato 2027 è di turno domenica 6 "
         "dicembre (Rosario ore 16:15, Messa ore 17:00).",
+    (DATE, "12:39", "Antonio Sabatini", "IMG-20261201-WA0009.jpg"):
+        "Etichetta tonda \"Befana 2027\", stile cabinato arcade "
+        "\"1987\": la Befana vola sulla scopa con i doni, sopra una "
+        "luna crescente e lo skyline del paese.",
+    (DATE, "18:48", "Elvis Ippoliti", "IMG-20261202-WA0003.jpg"):
+        "Buono del parrucchiere \"Color Studio\" (San Benedetto dei "
+        "Marsi) in busta rossa, premio per la Tombolata.",
+    (DATE, "20:52", "Emilio Caniglia", "IMG-20261202-WA0007.jpg"):
+        "Elenco coppie aggiornato per l'incontro sponsorizzato di "
+        "venerdì 4 dicembre: 9 coppie complete, più Elvis e "
+        "Costantino ancora senza partner.",
 }
 
 if __name__ == "__main__":
