@@ -7,7 +7,13 @@ corso). Si aggiorna ulteriormente l'elenco coppie per l'incontro
 sponsorizzato di venerdì 4 dicembre; Emilio convoca per stasera un
 incontro con un'azienda pirotecnica per spari e fuochi d'artificio;
 Valentina porta a San Benedetto dei Marsi parte dei prodotti per il
-riempimento delle calze della Befana. Nessuna menzione di Giovanni Lima.
+riempimento delle calze della Befana.
+
+Sera (17:33-21:55, aggiornata con l'export del 5/12 delle 22:00): Ugo ha
+sentito Gianvito per il menù bambini a Capodanno (se i bambini sono tanti
+potrebbero stare nella stanza sotto) ed Emanuele ricorda che entro il 23 servono
+tutti i soldi e il numero preciso di adulti e bambini; Costantino porta anche
+Alexa all'incontro dei materassi di domani. Nessuna menzione di Giovanni Lima.
 """
 import os
 import sys
@@ -26,6 +32,8 @@ def _skip_duplicate_resend(time_, fname):
 
 
 CURATED = {
+    ("21:55", "Costantino Mariani"): ("info",
+        "Per l'incontro dei materassi: domani viene anche Alexa con lui."),
     ("14:36", "Tina Giarrante"): ("info",
         "Si rende disponibile per l'incontro sponsorizzato di domani "
         "sera (4 dicembre), se serve."),
@@ -60,7 +68,24 @@ MEDIA_OVERRIDES = {
         "Altra foto degli scatoloni di prodotti caricati in auto.",
 }
 
+TEXT_MERGES = [
+    {
+        "anchor_time": "17:33", "anchor_sender": "Ugo Trinchini",
+        "type": "info",
+        "text": (
+            "Ugo è passato da Gianvito: il menù bambino per Capodanno si può "
+            "fare; se i ragazzini con il menù bambino sono tanti, per "
+            "questioni di logistica potrebbe metterli nella stanza sotto, "
+            "se sono pochi anche sopra. Emanuele: si valuterà man mano con "
+            "le prenotazioni; a chi gli scrive dice che entro il 23 servono "
+            "tutti i soldi e il numero preciso di adulti e bambini, così "
+            "Gianvito si può organizzare."
+        ),
+        "members": [["17:33", "Ugo Trinchini"], ["17:55", "Emanuele Sciarra"]],
+    },
+]
+
 if __name__ == "__main__":
-    build_digest(DATE, CURATED, MEDIA_OVERRIDES,
+    build_digest(DATE, CURATED, MEDIA_OVERRIDES, text_merges=TEXT_MERGES,
                  extra_skip_media=_skip_duplicate_resend,
                  extra_skip_label="reinvii duplicati scartati")
