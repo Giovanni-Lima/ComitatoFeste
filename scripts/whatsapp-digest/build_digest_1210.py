@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """Digest del 2026-12-10 — solo dati di curatela, logica comune in digest_lib.py.
 
-Finestra 06:02-16:02 (export Dropbox delle 16:14, giornata ancora in
-corso). Convocata la riunione di venerdì 11/12 (spari/fuochi
-d'artificio, resoconto Capodanno, calze della Befana, Tombolata); si
-apre un confronto sui preventivi per gli spari di fine festa, con un
-video di esempio condiviso da Facebook per discutere professionalità e
-prezzo. Nessuna menzione di Giovanni Lima.
+Finestra 06:02-20:27 (giornata completa). Convocata la riunione di
+venerdì 11/12 (spari/fuochi d'artificio, resoconto Capodanno, calze
+della Befana, Tombolata); si apre un confronto sui preventivi per gli
+spari di fine festa, con un video di esempio condiviso da Facebook per
+discutere professionalità e prezzo. In coda, richiesta di sgomberare il
+vetro (bottiglie vuote) dalla sede. Nessuna menzione di Giovanni Lima.
 """
 import os
 import sys
@@ -71,6 +71,20 @@ TEXT_MERGES = [
         "members": [
             ["14:54", "Dante Caniglia"], ["14:55", "Dante Caniglia"],
             ["15:03", "Elvis Ippoliti"], ["15:06", "Dante Caniglia"],
+        ],
+    },
+    {
+        "anchor_time": "19:31", "anchor_sender": "Elvis Ippoliti",
+        "type": "info",
+        "text": (
+            "Elvis chiede chi può portare via il vetro (bottiglie "
+            "vuote) accumulato in sede. Alessandra Toracchio e lo "
+            "stesso Elvis confermano che non è molto (controllato da "
+            "Emilio), se lo riportano a casa un po' ciascuno."
+        ),
+        "members": [
+            ["19:31", "Elvis Ippoliti"], ["20:09", "Alessandra Toracchio"],
+            ["20:10", "Elvis Ippoliti"],
         ],
     },
 ]
