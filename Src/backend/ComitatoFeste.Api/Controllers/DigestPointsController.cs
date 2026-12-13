@@ -127,22 +127,45 @@ public sealed class DigestPointsController : ControllerBase
     }
 
     /// <summary>
-    /// Tutti i punti con un media scaricabile che non sia audio (foto/video/documento — i
-    /// vocali si ascoltano inline in Agenda, non compaiono nella griglia Media). Storico
-    /// completo, a prescindere da date: è la query dedicata della vista Media, separata da
-    /// quella (paginata per mese) dell'Agenda perché la galleria deve restare sfogliabile per
-    /// intero anche quando l'Agenda carica solo il mese corrente.
+    /// Media scaricabili che non siano audio (foto/video/documento — i vocali si ascoltano
+    /// inline in Agenda), per la vista Media. Restituisce gli ultimi <paramref name="days"/>
+    /// giorni (fuso Roma) <b>che hanno media</b>, precedenti a <paramref name="before"/> se
+    /// indicato: i giorni senza media non contano, così una pagina non è mai vuota.
     /// </summary>
     [HttpGet("media")]
     [TokenAuth]
-    public async Task<ActionResult<IReadOnlyList<DigestPointDto>>> GetMediaItems(CancellationToken ct)
+    public async Task<ActionResult<MediaPageDto>> GetMediaItems(
+        [FromQuery] DateOnly? before, CancellationToken ct, [FromQuery] int days = 7)
     {
-        var query = _db.DigestPoints
+        days = Math.Clamp(days, 1, 60);
+        var all = _db.DigestPoints
             .Where(d => d.MediaAsset != null
                         && d.MediaAsset.Blob != null
                         && d.MediaAsset.MediaType != MediaType.Audio);
 
-        return Ok(await ProjectToDtoAsync(query, ct));
+        // Solo gli istanti: il raggruppamento per giorno di Roma si fa in memoria.
+        var instants = await all.Select(d => d.OccurredAt).ToListAsync(ct);
+        var dayList = instants
+            .Select(t => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t, RomeTime.Zone).DateTime))
+            .Where(d => before == null || d < before)
+            .Distinct()
+            .OrderByDescending(d => d)
+            .ToList();
+
+        if (dayList.Count == 0)
+            return Ok(new MediaPageDto { Items = Array.Empty<DigestPointDto>(), Total = instants.Count });
+
+        var from = dayList[Math.Min(days, dayList.Count) - 1];
+        var (startUtc, _) = RomeTime.DayRangeUtc(from);
+        var (_, endUtc) = RomeTime.DayRangeUtc(dayList[0]);
+
+        return Ok(new MediaPageDto
+        {
+            Items = await ProjectToDtoAsync(all.Where(d => d.OccurredAt >= startUtc && d.OccurredAt < endUtc), ct),
+            Total = instants.Count,
+            From = from,
+            HasMore = dayList.Count > days,
+        });
     }
 
     /// <summary>Punti della vista "pulita": niente rumore, niente audio non ancora digerito.</summary>

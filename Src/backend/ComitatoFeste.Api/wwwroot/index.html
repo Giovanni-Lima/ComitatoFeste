@@ -927,11 +927,15 @@
     };
 
     // `data`: solo l'Agenda, caricata un mese alla volta (vedi load()/loadPreviousMonth()).
-    // Media e Importanti hanno ognuna la propria query full-history, indipendente dal mese
-    // caricato in Agenda — vedi rispettivamente GET /api/digestpoints/media e
+    // Media (7 giorni con media alla volta, vedi loadPreviousMedia()) e Importanti
+    // (full-history) hanno ognuna la propria query, indipendente dal mese caricato in Agenda — vedi rispettivamente GET /api/digestpoints/media e
     // GET /api/digestpoints?important=true.
     let data = [];
     let mediaData = [];
+    let mediaFrom = null;       // giorno più vecchio già caricato in Media
+    let mediaHasMore = false;
+    let mediaTotal = 0;         // media dell'intero storico (riquadro in Agenda)
+    let loadingPrevMedia = false;
     let importantData = [];
     let agendaFrom = null;      // yyyy-MM-01: inizio del mese più vecchio già caricato in Agenda
     let boundsEarliest = null;  // yyyy-MM-dd: giorno più vecchio con dati in tutta la storia (null = nessuno)
@@ -1184,9 +1188,9 @@
 
     function renderStats(){
       if (!data.length) { el("stats").innerHTML = ""; return; }
-      // "media scaricati" è lo storico completo (vista Media, propria query full-history),
-      // non solo quelli caduti nel mese attualmente caricato in Agenda.
-      const media = mediaData.length;
+      // "media scaricati" è lo storico completo (lo conta il server), non solo quelli
+      // caricati nella vista Media o caduti nel mese caricato in Agenda.
+      const media = mediaTotal;
       const days = new Set(data.map(p => romeDay(p.occurredAt))).size;
       const card = (v, k) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`;
       el("stats").innerHTML =
@@ -1582,13 +1586,37 @@
       mediaDirty = false;
       const items = visibleMediaItems();
       const groups = groupByDay(items);
-      if (!mediaItems().length) { el("mediaGrid").innerHTML = `<div class="empty">Nessun media.</div>`; return; }
-      if (!groups.length) { el("mediaGrid").innerHTML = `<div class="empty">Nessun media in questa categoria.</div>`; return; }
-      el("mediaGrid").innerHTML = groups.map(([day, pts]) => mediaGroupHtml(day, pts)).join("");
+      const more = mediaHasMore
+        ? `<div class="load-more"><button type="button" class="load-prev-media">Giorni precedenti</button></div>`
+        : "";
+      if (!mediaItems().length) { el("mediaGrid").innerHTML = `<div class="empty">Nessun media.</div>` + more; return; }
+      if (!groups.length) { el("mediaGrid").innerHTML = `<div class="empty">Nessun media in questa categoria.</div>` + more; return; }
+      el("mediaGrid").innerHTML = groups.map(([day, pts]) => mediaGroupHtml(day, pts)).join("") + more;
       observePdfTiles();
     }
 
     function renderMediaIfNeeded(){ if (mediaDirty) renderMedia(); }
+
+    async function loadPreviousMedia(btn){
+      if (loadingPrevMedia || !mediaHasMore) return;
+      loadingPrevMedia = true;
+      btn.classList.add("busy"); btn.disabled = true;
+      try {
+        const page = await fetchMediaItems(mediaFrom);
+        if (page === null) return;   // 401: già gestito da fetchJson
+        mediaData = page.items.concat(mediaData);
+        mediaFrom = page.from || mediaFrom;
+        mediaHasMore = page.hasMore;
+        mediaTotal = page.total;
+        renderStats();
+        renderMedia();
+      } catch (e) {
+        btn.classList.remove("busy"); btn.disabled = false;
+        toast("Impossibile caricare i giorni precedenti", "err");
+      } finally {
+        loadingPrevMedia = false;
+      }
+    }
 
     el("mediaFilters").onclick = (e) => {
       const b = e.target.closest(".fitem");
@@ -1602,6 +1630,8 @@
     // su document): preventDefault+stopPropagation, altrimenti eliminare aprirebbe anche
     // il media appena cancellato.
     el("mediaGrid").onclick = (e) => {
+      const more = e.target.closest(".load-prev-media");
+      if (more) { loadPreviousMedia(more); return; }
       const del = e.target.closest(".mdelete");
       if (!del) return;
       e.preventDefault();
@@ -1619,7 +1649,7 @@
     }
     const fetchBounds = () => fetchJson(`${API}/api/digestpoints/bounds`);
     const fetchAgendaRange = (from, to) => fetchJson(`${API}/api/digestpoints?from=${from}&to=${to}`);
-    const fetchMediaItems = () => fetchJson(`${API}/api/digestpoints/media`);
+    const fetchMediaItems = (before) => fetchJson(`${API}/api/digestpoints/media?days=7${before ? `&before=${before}` : ""}`);
     const fetchImportantData = () => fetchJson(`${API}/api/digestpoints?important=true`);
 
     async function load(){
@@ -1648,7 +1678,10 @@
         if (agendaPts === null || mediaPts === null || importantPts === null) return;   // 401
 
         data = agendaPts;
-        mediaData = mediaPts;
+        mediaData = mediaPts.items;
+        mediaFrom = mediaPts.from;
+        mediaHasMore = mediaPts.hasMore;
+        mediaTotal = mediaPts.total;
         importantData = importantPts;
         renderAgendaUpdated();
 
@@ -1763,6 +1796,7 @@
         if (!r.ok && r.status !== 404) throw new Error(`HTTP ${r.status}`);
 
         data = data.filter(p => p.id !== id);
+        if (mediaData.some(p => p.id === id)) mediaTotal--;
         mediaData = mediaData.filter(p => p.id !== id);
         importantData = importantData.filter(p => p.id !== id);
         renderStats();
