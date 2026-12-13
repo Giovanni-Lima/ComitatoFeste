@@ -13,6 +13,13 @@ locandine Capodanno (Cena di Gala al Ristorante Ragno) e Befana
 altri blocchetti di tagliandini calze; aggiornamento sul menù di
 Capodanno ancora in attesa da Gianvito. Nessuna menzione di Giovanni
 Lima.
+
+Sera (15:22-23:59, aggiornata con l'export del 13/12 delle 09:08): Ugo gira il
+menù di Capodanno del Ristorante Ragno e poi quello dei bambini; alla riunione
+della sera si confezionano le prime calze della Befana; Chiara gira i menù in due
+versioni per stampa e social e Ugo aggiunge i vini da riportare sulla locandina
+social. Nessuna menzione di Giovanni Lima da parte di altri (un suo messaggio
+alle 23:59).
 """
 import os
 import sys
@@ -23,6 +30,21 @@ from digest_lib import build_digest
 DATE = "2026-12-11"
 
 CURATED = {
+    ("15:22", "Ugo Trinchini"): ("info",
+        "Gira il menù di Capodanno del Ristorante Ragno. Antipasti: "
+        "Tagliere della Tradizione (prosciutto crudo stagionato e bresaola "
+        "punta d'anca con rucola e parmigiano), Tortino di Polenta ai "
+        "Quattro Formaggi, Parmigiana in Tortino. Primi: Risotto al "
+        "Melograno (con fonduta d'alpeggio e succo di melograno), Ravioli "
+        "con Burrata ai tre Pomodorini. Secondo: Filetto di Vitello ai "
+        "Funghi Porcini. Contorni: Verdure Grigliate, Cime di Rapa "
+        "Ripassate. Dolci: Millefoglie ai Frutti di Bosco, panettone e "
+        "pandoro. Frutta: Macedonia di Frutta Fresca. A mezzanotte: "
+        "Lenticchie e Salsiccia del Buon Augurio."),
+    ("21:16", "Chiara Gargano"): ("info",
+        "Gira i menù di Capodanno in due versioni (stampa e social): si può "
+        "stampare quella che si vuole, anche entrambe. File per la stampa: "
+        "https://www.swisstransfer.com/dl/01a266b2-616d-7010-9606-af8bebbd4997"),
     ("08:08", "Costantino Mariani"): ("domanda",
         "Chiede se per le calze della Befana abbiamo tutto il "
         "necessario."),
@@ -51,6 +73,24 @@ CURATED = {
 }
 
 MEDIA_OVERRIDES = {
+    (DATE, "17:24", "Ugo Trinchini", "IMG-20261211-WA0018.jpg"):
+        "Menù bambini scritto a mano: antipasto di salumi; primo pasta al "
+        "pomodoro; secondo cotoletta di pollo; contorno patatine fritte; "
+        "dolci e frutta.",
+    (DATE, "21:15", "Chiara Gargano", "IMG-20261211-WA0020.jpg"):
+        "Menù di Capodanno 2027 al Ristorante Ragno (grafica a sfondo scuro, "
+        "logo 1987): antipasti, primi, secondo, contorni, dolci, frutta e "
+        "lenticchie a mezzanotte, menù bambini; 100 € a persona, 35 € "
+        "bambini; prenotazioni con Emanuele.",
+    (DATE, "21:15", "Chiara Gargano", "IMG-20261211-WA0021.jpg"):
+        "Seconda versione dello stesso menù di Capodanno 2027 (sfondo "
+        "marrone), con gli stessi piatti e prezzi.",
+    (DATE, "21:43", "Serena Di Stefano", "IMG-20261211-WA0022.jpg"):
+        "Alcuni membri riuniti in sede a confezionare le prime calze della "
+        "Befana, con le calze rosse e i prodotti sul tavolo.",
+    (DATE, "21:44", "Serena Di Stefano", "IMG-20261211-WA0023.jpg"):
+        "Selfie di gruppo durante il confezionamento delle calze della "
+        "Befana in sede.",
     (DATE, "09:17", "Alessandra Toracchio", "IMG-20261211-WA0006.jpg"):
         "Foto di uno dei radiatori candidati per riscaldare la sede "
         "(radiatore a olio 2000W, 69,90€), proposto in alternativa a "
@@ -80,6 +120,40 @@ def _skip(time_, fname):
 
 
 TEXT_MERGES = [
+    {
+        "anchor_time": "15:39", "anchor_sender": "Emanuele Sciarra",
+        "type": "domanda",
+        "text": (
+            "Emanuele chiede il menù per i bambini; Ugo chiede di farselo "
+            "inviare e più tardi lo riceve dettato (foto del menù bambini "
+            "allegata)."
+        ),
+        "members": [["15:39", "Emanuele Sciarra"], ["16:40", "Ugo Trinchini"],
+                    ["17:25", "Ugo Trinchini"]],
+    },
+    {
+        "anchor_time": "21:04", "anchor_sender": "Valentina D'Arcadia",
+        "type": "info",
+        "text": (
+            "Per la riunione di stasera: Valentina rinuncia a venire per la "
+            "nebbia, Ilenia farà un po' di ritardo; Antonella conferma che "
+            "per il Fucino c'è una nebbia assurda e in alcuni tratti la "
+            "strada è già ghiacciata."
+        ),
+        "members": [["21:04", "Valentina D'Arcadia"], ["21:05", "Ilenia Piccozzi"],
+                    ["21:06", "Antonella Profeta"]],
+    },
+    {
+        "anchor_time": "21:32", "anchor_sender": "Ugo Trinchini",
+        "type": "info",
+        "text": (
+            "Vini e brindisi del menù di Capodanno (Ugo): Cantina Alta Terra, "
+            "Cerasuolo di Montepulciano e Pecorino, prosecco con un piccolo "
+            "stuzzichino a ogni tavolo, prosecco e spumante a mezzanotte. "
+            "Chiede a Chiara di aggiungerlo alla locandina per i social."
+        ),
+        "members": [["21:32", "Ugo Trinchini"], ["21:39", "Ugo Trinchini"]],
+    },
     {
         "anchor_time": "09:15", "anchor_sender": "Alessandra Toracchio",
         "type": "info",
