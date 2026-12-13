@@ -222,12 +222,11 @@ Il backend .NET compila pulito e gira contro Postgres locale.
       mese solare corrente, così un mese nuovo ancora senza punti non appare
       vuoto (si continua a vedere l'ultimo mese popolato) — e per nascondere
       il bottone "carica mese precedente" una volta raggiunto `earliest`.
-    - `GET /api/digestpoints/media` → tutti i punti con un media scaricabile
-      che non sia audio (foto/video/documento, stesso criterio del client
-      `mediaKind()`), storico completo. Query dedicata della vista Media,
-      separata da quella (paginata per mese) dell'Agenda perché la galleria
-      deve restare sfogliabile per intero anche quando l'Agenda carica solo
-      il mese corrente.
+    - `GET /api/digestpoints/media[?days=7&before=yyyy-MM-dd]` →
+      `{items,total,from,hasMore}`: punti con media scaricabile non audio degli
+      ultimi `days` giorni **che hanno media** (prima di `before`). Query
+      dedicata della vista Media, che carica 7 giorni alla volta col bottone
+      "Giorni precedenti"; `total` è lo storico intero.
     - `PUT /api/digestpoints/{id}/important {important:bool}` → evidenzia/
       rimuove il flag "importante" su un punto. `[TokenAuth(MemberRole.
       Amministratore)]`: 403 se il token non è admin, 401 senza token.
@@ -385,7 +384,7 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   quando si è già raggiunto `bounds.earliest`) estende `data` un mese indietro
   alla volta. Il date picker in topbar, se punta a un giorno non ancora
   caricato, fa risalire `goToDay` mese per mese prima di scrollarci (stesso
-  meccanismo, silenzioso). Media e Importanti restano invece full-history,
+  meccanismo, silenzioso). Media carica 7 giorni alla volta ("Giorni precedenti"), Importanti è full-history,
   ciascuna con la propria query dedicata (`GET /api/digestpoints/media` e
   `?important=true`) indipendente dal mese caricato in Agenda — vedi sopra.
   `data` raggruppata lato client per giorno Roma in
@@ -945,10 +944,12 @@ implementarlo.
       punto 3 sopra e `docs/DEPLOY.md`;
    c. **FATTO** (develop): thumbnail WebP lato server via `?w=192|480|960` su
       `/api/digestpoints/media/{id}/content` e `/api/members/{id}/photo`
-      (`ImageThumbnailer` + SixLabors.ImageSharp 3.1.x). Persistiti in
+      (`ImageThumbnailer` + **SkiaSharp** dal 13/12/2026: ImageSharp è stato tolto perché le
+      correzioni di sicurezza 3.2+ richiedono una chiave di licenza in build Release; il
+      ridimensionamento applica a mano l'orientamento EXIF). Persistiti in
       `ImageThumbnails` (migration `AddImageThumbnails`), generati una volta
       sola: sopravvivono ai cold start, una richiesta calda legge una riga
-      piccola dal DB senza toccare ImageSharp né il blob originale. Frontend:
+      piccola dal DB senza decodificare nulla né scaricare il blob originale. Frontend:
       avatar `?w=192`, tile Media `?w=480`, foto inline card `?w=960`; l'`<a
       href>` resta sull'originale. Vista Media ~12 MB → ~1 MB;
    d. Cloudflare gratis davanti al dominio (CDN edge; richiede dominio custom +
