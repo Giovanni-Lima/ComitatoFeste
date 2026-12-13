@@ -1,8 +1,7 @@
 using ComitatoFeste.Data;
 using ComitatoFeste.Domain;
 using Microsoft.EntityFrameworkCore;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace ComitatoFeste.Api.Services;
 
@@ -10,11 +9,11 @@ namespace ComitatoFeste.Api.Services;
 /// Genera versioni WebP ridimensionate delle immagini servite dagli endpoint blob (foto
 /// profilo e media) e le **persiste** in <c>ImageThumbnails</c>: così ogni <c>(sorgente,
 /// larghezza)</c> si ridimensiona una volta sola nella vita e le richieste "calde" leggono
-/// una riga piccola dal DB senza toccare ImageSharp né il blob originale. Vedi CLAUDE.md
+/// una riga piccola dal DB senza decodificare nulla né il blob originale. Vedi CLAUDE.md
 /// "Prossimi passi noti" punto 5c.
 ///
 /// Servizio **scoped** (usa il <see cref="ComitatoFesteDbContext"/> della richiesta); il
-/// freno alla concorrenza è statico perché limita una risorsa globale — la RAM: ImageSharp
+/// freno alla concorrenza è statico perché limita una risorsa globale — la RAM: Skia
 /// tiene l'immagine decompressa in memoria (una JPEG da 600 KB può essere decine di MB) e il
 /// free tier ha 512 MB.
 /// </summary>
@@ -62,17 +61,9 @@ public sealed class ImageThumbnailer
             byte[] webp;
             try
             {
-                var original = await loadOriginal();
-                using var image = Image.Load(original);
-                var target = Math.Min(width, image.Width);
-                image.Mutate(x => x.Resize(new ResizeOptions
-                {
-                    Size = new Size(target, 0),   // altezza 0 = proporzionale
-                    Mode = ResizeMode.Max,
-                }));
-                using var ms = new MemoryStream();
-                await image.SaveAsWebpAsync(ms, ct);
-                webp = ms.ToArray();
+                var resized = ResizeToWebp(await loadOriginal(), width);
+                if (resized is null) return null;
+                webp = resized;
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
@@ -123,6 +114,59 @@ public sealed class ImageThumbnailer
             Gate.Release();
         }
     }
+
+    /// <summary>
+    /// Ridimensiona in WebP (mai ingrandendo), applicando l'orientamento EXIF: il WebP prodotto
+    /// non conserva i metadati, quindi una foto scattata in verticale va ruotata nei pixel.
+    /// Delle immagini animate resta il primo fotogramma. <c>null</c> se non decodificabile.
+    /// </summary>
+    public static byte[]? ResizeToWebp(byte[] original, int width)
+    {
+        using var data = SKData.CreateCopy(original);
+        using var codec = SKCodec.Create(data);
+        if (codec is null) return null;
+        using var decoded = SKBitmap.Decode(codec);
+        if (decoded is null) return null;
+
+        var origin = codec.EncodedOrigin;
+        // Dalla 5ª in poi (LeftTop…LeftBottom) l'immagine è ruotata di 90°: lati scambiati.
+        var swap = origin >= SKEncodedOrigin.LeftTop;
+        var srcW = swap ? decoded.Height : decoded.Width;
+        var srcH = swap ? decoded.Width : decoded.Height;
+        var w = Math.Min(width, srcW);
+        var h = Math.Max(1, (int)Math.Round((double)srcH * w / srcW));
+
+        // Si scala nell'orientamento del file, poi si ruota la copia già piccola.
+        using var scaled = decoded.Resize(
+            new SKImageInfo(swap ? h : w, swap ? w : h),
+            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        if (scaled is null) return null;
+
+        using var oriented = new SKBitmap(w, h);
+        using (var canvas = new SKCanvas(oriented))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.SetMatrix(origin switch
+            {
+                //                        scaleX skewX transX skewY scaleY transY
+                SKEncodedOrigin.TopRight    => Affine(-1,  0, w,  0,  1, 0),
+                SKEncodedOrigin.BottomRight => Affine(-1,  0, w,  0, -1, h),
+                SKEncodedOrigin.BottomLeft  => Affine( 1,  0, 0,  0, -1, h),
+                SKEncodedOrigin.LeftTop     => Affine( 0,  1, 0,  1,  0, 0),
+                SKEncodedOrigin.RightTop    => Affine( 0, -1, w,  1,  0, 0),
+                SKEncodedOrigin.RightBottom => Affine( 0, -1, w, -1,  0, h),
+                SKEncodedOrigin.LeftBottom  => Affine( 0,  1, 0, -1,  0, h),
+                _ => SKMatrix.Identity,
+            });
+            canvas.DrawBitmap(scaled, 0, 0);
+        }
+
+        using var webp = oriented.Encode(SKEncodedImageFormat.Webp, 75);
+        return webp?.ToArray();
+    }
+
+    private static SKMatrix Affine(float scaleX, float skewX, float transX, float skewY, float scaleY, float transY) =>
+        new(scaleX, skewX, transX, skewY, scaleY, transY, 0, 0, 1);
 
     private async Task<byte[]?> FindAsync(string kind, int sourceId, int width, string sha, CancellationToken ct)
     {
