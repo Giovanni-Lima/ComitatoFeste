@@ -1973,7 +1973,7 @@
       if (e.counterparty) bits.push(esc(e.counterparty));
       if (e.kind === "preventivo" && e.status) bits.push(esc(CASH_STATUS_LABELS[e.status] || e.status));
       if (e.vatNote) bits.push(esc(e.vatNote));
-      bits.push(`${fmtDay(romeDay(e.occurredAt))} · ${esc(e.author)}`);
+      bits.push(fmtDay(romeDay(e.occurredAt)));
       const row = `
         <div class="cash-row" data-id="${e.id}">
           <div class="meta">
