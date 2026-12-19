@@ -413,6 +413,44 @@
     .guide-note{margin:18px 0 0;padding:11px 13px;border-radius:10px;background:var(--surface);
       border:1px solid var(--hair);color:var(--muted);font-size:13px;line-height:1.5}
 
+    /* --- vista Cassa: rendiconto/preventivi calcolati da CashEntries (estrazione
+       automatica, non contabilità ufficiale) -------------------------------- */
+    .cash-disclaimer{max-width:900px;margin:0 auto 14px;padding:11px 14px;border-radius:10px;
+      background:var(--surface);border:1px solid var(--hair);color:var(--muted);font-size:12.5px;line-height:1.5}
+    .cash-body{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+    .cash-balance{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:var(--panel);
+      border:1px solid var(--hair);border-radius:12px;padding:14px 16px}
+    .cash-balance .amt{font-family:var(--font-display);font-weight:400;font-size:28px;color:var(--ink)}
+    .cash-balance .lbl{color:var(--muted);font-size:12.5px}
+    .cash-event .day-count.netto.pos{color:#4ade80}
+    .cash-event .day-count.netto.neg{color:var(--danger)}
+    .cash-row{display:flex;align-items:flex-start;gap:10px;padding:9px 2px;border-top:1px solid var(--hair);cursor:pointer}
+    .cash-row:first-child{border-top:none}
+    .cash-row .meta{flex:1;min-width:0}
+    .cash-row .subject{color:var(--ink);font-weight:600}
+    .cash-row .sub{color:var(--muted);font-size:12px;margin-top:2px}
+    .cash-row .amount{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;align-self:center}
+    .cash-row .amount.in{color:#4ade80}
+    .cash-row .amount.out{color:var(--danger)}
+    .cash-admin{display:flex;gap:2px;flex:none;align-self:center}
+    .cash-admin button{background:none;border:none;color:var(--muted);cursor:pointer;padding:5px;
+      border-radius:6px;display:flex}
+    .cash-admin button svg{width:16px;height:16px}
+    .cash-admin button:hover{background:var(--line);color:var(--ink)}
+    .cash-empty{color:var(--muted);text-align:center;padding:32px}
+    .cash-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px 2px;
+      border-top:1px dashed var(--hair);cursor:default}
+    .cash-edit label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--muted)}
+    .cash-edit input,.cash-edit select{background:var(--surface);border:1px solid var(--line);
+      border-radius:8px;color:var(--ink);padding:6px 8px;font-size:13px;font-family:inherit}
+    .cash-edit label.wide,.cash-edit label.row{grid-column:1/-1}
+    .cash-edit label.row{flex-direction:row;align-items:center;gap:6px}
+    .cash-edit .actions{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;margin-top:2px}
+    .cash-edit .actions button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--line);
+      background:var(--surface);color:var(--ink);cursor:pointer}
+    .cash-edit .actions button[type="submit"]{background:var(--accent);border-color:var(--accent);color:#fff}
+    @media (max-width:820px){.cash-edit{grid-template-columns:1fr}}
+
     /* --- vista Æsir: assistente AI (volto espressivo + domanda/risposta) ---
        Il volto è solo CSS: due "occhi" luminosi in una schermata scura. L'espressione è
        data-mood: neutral (riposo, ammicca), working (sopracciglia corrucciate, guarda a
@@ -628,6 +666,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
           Agenda
         </button>
+        <button class="navitem" data-view="cassa" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.7 8.2a4.3 4.3 0 1 0 0 7.6"/><path d="M6.7 10.3h6M6.7 13h5"/></svg>
+          Cassa
+        </button>
         <button class="navitem" data-view="aesir" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/><path d="M19 3v4M17 5h4M5 17v4M3 19h4"/></svg>
           Æsir
@@ -668,6 +710,13 @@
           <main class="timeline" id="timeline"></main>
           <aside class="stats" id="stats"></aside>
         </div>
+      </section>
+
+      <section class="view" id="viewCassa" hidden>
+        <div class="cash-disclaimer">Cifre estratte automaticamente dai messaggi del gruppo: non è contabilità ufficiale, verificare sempre con chi tiene la cassa.</div>
+        <div id="cashHiddenBox"></div>
+        <div class="typebar"><div class="filters" id="cashTabs"></div></div>
+        <div id="cashBody"></div>
       </section>
 
       <section class="view" id="viewMedia" hidden>
@@ -853,6 +902,8 @@
       logout:    I(`<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>`),
       trash:     I(`<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>`),
       play:      `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`,
+      edit:      I(`<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>`),
+      undo:      I(`<path d="M3 10h10a5 5 0 0 1 0 10h-2"/><path d="m7 5-4 5 4 5"/>`),
     };
     function iconFor(p){
       if (p.type === "media") {
@@ -1775,10 +1826,11 @@
 
     // --- viste (menu sidebar) --------------------------------------------
     let view = "agenda";
-    const VIEW_TITLES = { agenda: "Agenda", media: "Media", aesir: "Æsir", guide: "Info", dati: "Dati" };
+    const VIEW_TITLES = { agenda: "Agenda", cassa: "Cassa", media: "Media", aesir: "Æsir", guide: "Info", dati: "Dati" };
     // Stesse icone dei bottoni della sidebar, riusate nel titolo topbar.
     const VIEW_ICONS = {
       agenda: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>`,
+      cassa: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.7 8.2a4.3 4.3 0 1 0 0 7.6"/><path d="M6.7 10.3h6M6.7 13h5"/></svg>`,
       media: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5L7 21"/></svg>`,
       aesir: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/><path d="M19 3v4M17 5h4M5 17v4M3 19h4"/></svg>`,
       dati: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>`,
@@ -1811,18 +1863,327 @@
         img.src = `${API}/api/members/${ph.dataset.mid}/photo?w=192`;
       }
     }
+    // --- vista Cassa: rendiconto/preventivi calcolati da CashEntries (GET /api/cash/summary) ---
+    // Estrazione automatica dai punti del digest, non contabilità ufficiale (vedi disclaimer in UI).
+    let cashTab = "rendiconto";       // "rendiconto" | "preventivi"
+    let cashSummary = null;           // cache di GET /api/cash/summary (ricaricata dopo ogni modifica admin)
+    let cashLoaded = false;
+    const cashOpenGroups = new Set();  // chiavi dei gruppi (evento/soggetto) espansi
+    const openCashEdits = new Set();   // id delle voci con il form di correzione aperto
+    let cashHiddenOpen = false;        // pannello "voci nascoste" (solo admin)
+    let cashHidden = null;             // cache delle voci nascoste, caricata on-demand
+
+    const fmtEUR = (n) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(n);
+    const CASH_STATUS_LABELS = { richiesto: "richiesto", ricevuto: "ricevuto", accettato: "accettato", scartato: "scartato", sconosciuto: "stima non confermata" };
+
+    function amountHtml(e){
+      const approx = e.isApproximate ? "~" : "";
+      let txt = e.amountMax != null
+        ? `${approx}${fmtEUR(e.amount)}–${fmtEUR(e.amountMax)}`
+        : `${approx}${fmtEUR(e.amount)}`;
+      if (e.unit === "a persona") txt += " /persona";
+      else if (e.unit === "a pezzo") txt += " /pezzo";
+      return txt;
+    }
+
+    const fetchCashSummary = () => fetchJson(`${API}/api/cash/summary`);
+
+    async function renderCassa(force){
+      if (cashLoaded && !force) { renderCashBody(); return; }
+      buildCashTabs();
+      const body = el("cashBody");
+      body.innerHTML = `<div class="cash-empty">Caricamento…</div>`;
+      let summary;
+      try { summary = await fetchCashSummary(); }
+      catch (e) { body.innerHTML = `<div class="cash-empty">Errore nel caricamento.</div>`; return; }
+      if (summary === null || view !== "cassa") return;   // 401: già gestito da fetchJson
+      cashSummary = summary;
+      cashLoaded = true;
+      renderCashBody();
+      renderCashHiddenBox();
+    }
+
+    // Pannello admin per vedere/ripristinare le voci nascoste: /summary non le include mai,
+    // quindi è l'unico modo di tornare indietro su un "nascondi" fatto per sbaglio.
+    function renderCashHiddenBox(){
+      const box = el("cashHiddenBox");
+      if (!box) return;
+      if (!isAdmin()) { box.innerHTML = ""; return; }
+      if (!cashHiddenOpen) {
+        box.innerHTML = `<div class="load-more"><button type="button" id="cashHiddenBtn">Voci nascoste</button></div>`;
+        el("cashHiddenBtn").onclick = () => { cashHiddenOpen = true; loadCashHidden(); };
+        return;
+      }
+      box.innerHTML = `<div class="load-more"><button type="button" id="cashHiddenBtn">Nascondi il pannello</button></div><div id="cashHiddenList" class="cash-body"></div>`;
+      el("cashHiddenBtn").onclick = () => { cashHiddenOpen = false; renderCashHiddenBox(); };
+      renderCashHiddenList();
+    }
+
+    async function loadCashHidden(){
+      renderCashHiddenBox();
+      const list = el("cashHiddenList");
+      if (list) list.innerHTML = `<div class="cash-empty">Caricamento…</div>`;
+      try {
+        const rows = await fetchJson(`${API}/api/cash/entries?includeHidden=true`);
+        if (rows === null) return;   // 401
+        cashHidden = rows.filter(r => r.isHidden);
+      } catch (e) {
+        if (list) list.innerHTML = `<div class="cash-empty">Errore nel caricamento.</div>`;
+        return;
+      }
+      renderCashHiddenList();
+    }
+
+    function renderCashHiddenList(){
+      const list = el("cashHiddenList");
+      if (!list) return;
+      if (!cashHidden) { loadCashHidden(); return; }
+      if (!cashHidden.length) { list.innerHTML = `<div class="cash-empty">Nessuna voce nascosta.</div>`; return; }
+      list.innerHTML = cashHidden.map(e => `
+        <div class="cash-row" data-id="${e.id}">
+          <div class="meta">
+            <div class="subject">${esc(e.subject)}</div>
+            <div class="sub">${esc(e.kind)} · ${fmtDay(romeDay(e.occurredAt))} · ${esc(e.author)}</div>
+          </div>
+          <div class="amount">${amountHtml(e)}</div>
+          <div class="cash-admin"><button type="button" class="cash-restore-btn" data-id="${e.id}" title="Ripristina">${ICONS.undo}</button></div>
+        </div>`).join("");
+      list.querySelectorAll(".cash-restore-btn").forEach(b => {
+        b.onclick = () => restoreCashEntry(Number(b.dataset.id));
+      });
+    }
+
+    async function restoreCashEntry(id){
+      try {
+        const r = await fetch(`${API}/api/cash/entries/${id}/restore`, { method: "PUT", headers: authHeaders() });
+        if (r.status === 401) { setToken(null); showLogin(); return; }
+        if (r.status === 403) { toast("Riservato agli amministratori", "err"); return; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        cashHidden = null;
+        await renderCassa(true);
+      } catch (e) {
+        toast("Impossibile ripristinare la voce", "err");
+      }
+    }
+
+    function buildCashTabs(){
+      el("cashTabs").innerHTML = ["rendiconto", "preventivi"].map(k =>
+        `<button class="fitem" data-k="${k}" style="--c:var(--yellow)"><span class="dot"></span>${k === "rendiconto" ? "Rendiconto" : "Preventivi"}</button>`
+      ).join("");
+      syncCashTabs();
+    }
+    function syncCashTabs(){
+      for (const b of el("cashTabs").children) b.classList.toggle("active", b.dataset.k === cashTab);
+    }
+    el("cashTabs").onclick = (e) => {
+      const b = e.target.closest(".fitem");
+      if (!b || b.dataset.k === cashTab) return;
+      cashTab = b.dataset.k;
+      syncCashTabs();
+      renderCashBody();
+    };
+
+    function renderCashBody(){
+      if (!cashSummary) return;
+      el("cashBody").innerHTML = cashTab === "rendiconto" ? rendicontoHtml(cashSummary) : preventiviHtml(cashSummary);
+      bindCashHandlers();
+    }
+
+    function rendicontoHtml(s){
+      let top = "";
+      if (s.lastBalance) {
+        const when = s.lastBalance.asOfDate || romeDay(s.lastBalance.occurredAt);
+        top += `<div class="cash-balance"><span class="amt">${amountHtml(s.lastBalance)}</span><span class="lbl">saldo al ${esc(fmtDay(when))}</span></div>`;
+      }
+      if (!s.byEvent.length && !s.budget.length) {
+        return top + (top ? "" : `<div class="cash-empty">Nessuna cifra estratta finora.</div>`);
+      }
+      let html = s.byEvent.map(g => cashGroupHtml("evt:" + (g.eventName || ""), g.eventName || "Senza evento", fmtEUR(g.netto), g.netto >= 0 ? "pos" : "neg", g.entries)).join("");
+      if (s.budget.length) html += cashGroupHtml("budget", "Budget", String(s.budget.length), "", s.budget);
+      return `<div class="cash-body">${top}${html}</div>`;
+    }
+
+    function preventiviHtml(s){
+      if (!s.preventivi.length) return `<div class="cash-empty">Nessun preventivo estratto finora.</div>`;
+      const html = s.preventivi.map(g => cashGroupHtml("prev:" + g.subject, g.subject, `${g.entries.length} voce/i`, "", g.entries)).join("");
+      return `<div class="cash-body">${html}</div>`;
+    }
+
+    function cashGroupHtml(key, title, countText, countClass, entries){
+      const open = cashOpenGroups.has(key);
+      return `
+        <section class="day cash-event${open ? " open" : ""}" data-group="${esc(key)}">
+          <div class="day-head" role="button" tabindex="0" data-group="${esc(key)}">
+            <span class="chev">▸</span>
+            <span class="day-title">${esc(title)}</span>
+            <span class="day-count netto ${countClass}">${esc(countText)}</span>
+          </div>
+          <div class="day-body">${entries.map(e => cashRowHtml(e)).join("")}</div>
+        </section>`;
+    }
+
+    function cashRowHtml(e){
+      const dir = e.kind === "entrata" ? "in" : e.kind === "uscita" ? "out" : "";
+      const sign = e.kind === "entrata" ? "+" : e.kind === "uscita" ? "−" : "";
+      const bits = [];
+      if (e.counterparty) bits.push(esc(e.counterparty));
+      if (e.kind === "preventivo" && e.status) bits.push(esc(CASH_STATUS_LABELS[e.status] || e.status));
+      if (e.vatNote) bits.push(esc(e.vatNote));
+      bits.push(`${fmtDay(romeDay(e.occurredAt))} · ${esc(e.author)}`);
+      const row = `
+        <div class="cash-row" data-id="${e.id}">
+          <div class="meta">
+            <div class="subject">${esc(e.subject)}</div>
+            <div class="sub">${bits.join(" · ")}</div>
+          </div>
+          <div class="amount ${dir}">${sign}${amountHtml(e)}</div>
+          ${cashAdminHtml(e)}
+        </div>`;
+      return row + (openCashEdits.has(e.id) ? cashEditFormHtml(e) : "");
+    }
+
+    function cashAdminHtml(e){
+      if (!isAdmin()) return "";
+      return `<div class="cash-admin">
+        <button type="button" class="cash-edit-btn" data-id="${e.id}" title="Correggi">${ICONS.edit}</button>
+        <button type="button" class="cash-hide-btn" data-id="${e.id}" title="Nascondi">${ICONS.trash}</button>
+      </div>`;
+    }
+
+    const CASH_KINDS = ["saldo", "entrata", "uscita", "preventivo", "budget"];
+    const CASH_UNITS = ["totale", "a persona", "a pezzo"];
+    const CASH_STATUSES = ["richiesto", "ricevuto", "accettato", "scartato", "sconosciuto"];
+
+    function cashEditFormHtml(e){
+      const opt = (vals, sel, labels) => vals.map(v =>
+        `<option value="${v}" ${v === sel ? "selected" : ""}>${esc(labels ? labels[v] : v)}</option>`).join("");
+      return `
+        <form class="cash-edit" data-id="${e.id}">
+          <label>Soggetto<input name="subject" value="${esc(e.subject)}" required></label>
+          <label>Evento<input name="eventName" value="${esc(e.eventName || "")}"></label>
+          <label>Controparte<input name="counterparty" value="${esc(e.counterparty || "")}"></label>
+          <label>Tipo<select name="kind">${opt(CASH_KINDS, e.kind)}</select></label>
+          <label>Importo (€)<input name="amount" type="number" step="0.01" min="0" value="${e.amount}" required></label>
+          <label>Importo max (€)<input name="amountMax" type="number" step="0.01" min="0" value="${e.amountMax ?? ""}"></label>
+          <label>Unità<select name="unit">${opt(CASH_UNITS, e.unit)}</select></label>
+          <label>Stato preventivo<select name="status"><option value="">—</option>${opt(CASH_STATUSES, e.status || "", CASH_STATUS_LABELS)}</select></label>
+          <label class="wide">Nota IVA<input name="vatNote" value="${esc(e.vatNote || "")}"></label>
+          <label class="row"><input type="checkbox" name="isApproximate" ${e.isApproximate ? "checked" : ""}> Importo circa/stimato</label>
+          <div class="actions">
+            <button type="button" class="cash-cancel-btn" data-id="${e.id}">Annulla</button>
+            <button type="submit" class="cash-save-btn">Salva</button>
+          </div>
+        </form>`;
+    }
+
+    function findCashEntry(id){
+      if (!cashSummary) return null;
+      if (cashSummary.lastBalance && cashSummary.lastBalance.id === id) return cashSummary.lastBalance;
+      for (const g of cashSummary.byEvent) { const f = g.entries.find(x => x.id === id); if (f) return f; }
+      for (const g of cashSummary.preventivi) { const f = g.entries.find(x => x.id === id); if (f) return f; }
+      return cashSummary.budget.find(x => x.id === id) || null;
+    }
+
+    function bindCashHandlers(){
+      const body = el("cashBody");
+      body.querySelectorAll(".day-head[data-group]").forEach(h => {
+        h.onclick = () => {
+          const k = h.dataset.group;
+          if (cashOpenGroups.has(k)) cashOpenGroups.delete(k); else cashOpenGroups.add(k);
+          renderCashBody();
+        };
+      });
+      body.querySelectorAll(".cash-row .meta").forEach(m => {
+        m.onclick = () => {
+          const e = findCashEntry(Number(m.closest(".cash-row").dataset.id));
+          if (e) { setView("agenda"); goToDay(romeDay(e.occurredAt)); }
+        };
+      });
+      body.querySelectorAll(".cash-edit-btn").forEach(b => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const id = Number(b.dataset.id);
+          if (openCashEdits.has(id)) openCashEdits.delete(id); else openCashEdits.add(id);
+          renderCashBody();
+        };
+      });
+      body.querySelectorAll(".cash-hide-btn").forEach(b => {
+        b.onclick = (ev) => { ev.stopPropagation(); hideCashEntry(Number(b.dataset.id)); };
+      });
+      body.querySelectorAll(".cash-cancel-btn").forEach(b => {
+        b.onclick = (ev) => { ev.stopPropagation(); openCashEdits.delete(Number(b.dataset.id)); renderCashBody(); };
+      });
+      body.querySelectorAll("form.cash-edit").forEach(f => {
+        f.onclick = (ev) => ev.stopPropagation();
+        f.onsubmit = (ev) => { ev.preventDefault(); submitCashCorrect(f); };
+      });
+    }
+
+    async function hideCashEntry(id){
+      if (!confirm("Nascondere questa voce? Non comparirà più, nemmeno dopo una ri-estrazione futura.")) return;
+      try {
+        const r = await fetch(`${API}/api/cash/entries/${id}/hide`, { method: "PUT", headers: authHeaders() });
+        if (r.status === 401) { setToken(null); showLogin(); return; }
+        if (r.status === 403) { toast("Riservato agli amministratori", "err"); return; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        cashHidden = null;   // il pannello "voci nascoste", se aperto, la caricherà al prossimo giro
+        await renderCassa(true);
+      } catch (e) {
+        toast("Impossibile nascondere la voce", "err");
+      }
+    }
+
+    async function submitCashCorrect(f){
+      const fd = new FormData(f);
+      const amountMax = fd.get("amountMax");
+      const body = {
+        subject: (fd.get("subject") || "").trim(),
+        eventName: (fd.get("eventName") || "").trim() || null,
+        counterparty: (fd.get("counterparty") || "").trim() || null,
+        kind: fd.get("kind"),
+        amount: Number(fd.get("amount")),
+        amountMax: amountMax ? Number(amountMax) : null,
+        unit: fd.get("unit"),
+        status: fd.get("status") || null,
+        vatNote: (fd.get("vatNote") || "").trim() || null,
+        isApproximate: fd.get("isApproximate") === "on",
+      };
+      const id = Number(f.dataset.id);
+      const btn = f.querySelector(".cash-save-btn");
+      btn.disabled = true;
+      try {
+        const r = await fetch(`${API}/api/cash/entries/${id}/correct`, {
+          method: "PUT",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (r.status === 401) { setToken(null); showLogin(); return; }
+        if (r.status === 403) { toast("Riservato agli amministratori", "err"); return; }
+        if (!r.ok) { toast((await r.text()) || "Errore nel salvataggio", "err"); return; }
+        openCashEdits.delete(id);
+        await renderCassa(true);
+        toast("Voce aggiornata");
+      } catch (e) {
+        toast("Impossibile salvare la correzione", "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     function setView(v){
       document.body.classList.remove("aesir-kb");
       stopAesirSpeech();   // si esce (o si rientra) dalla vista: qualunque lettura in corso si interrompe
       const prev = view;
       view = v;
       el("viewAgenda").hidden    = v !== "agenda";
+      el("viewCassa").hidden     = v !== "cassa";
       el("viewMedia").hidden     = v !== "media";
       el("viewAesir").hidden     = v !== "aesir";
       el("viewGuide").hidden     = v !== "guide";
       el("viewDati").hidden      = v !== "dati";
       el("daynav").hidden     = v !== "agenda";
       if (v === "agenda") render();
+      if (v === "cassa") renderCassa();
       if (v === "media") renderMediaIfNeeded();
       if (v === "dati") renderDati();
       if (v === "aesir") {
