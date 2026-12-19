@@ -203,6 +203,13 @@ public sealed class CashExtractionClient
               fornitore, anche se non ancora accettata), "budget" (una cifra stanziata/stimata per
               una voce, non ancora un movimento reale), "saldo" (quanto c'è in cassa in un dato
               momento).
+            - Quando il testo mette a confronto un'opzione scelta/confermata con una o più
+              alternative NON scelte (es. "confermato X al posto di Y", "si è deciso A invece di B
+              che costava...", un vecchio preventivo citato solo per mostrare il risparmio), SOLO
+              la cifra dell'opzione scelta è un movimento reale ("entrata"/"uscita"). Le cifre
+              delle alternative scartate NON sono spese o entrate reali: ignorale, oppure se vuoi
+              comunque tracciarle usa kind "preventivo" con status "scartato" — mai "entrata" o
+              "uscita" per un'opzione che il testo stesso dice non presa.
             - "subject": di cosa parla la cifra, breve (es. "bibite", "affitto palco", "premio
               tombolata").{{subjectsNote}}
             - "eventName": l'evento/iniziativa collegata, se individuabile dal testo stesso;
