@@ -2,11 +2,14 @@
 # -*- coding: utf-8 -*-
 """Digest del 2026-12-16 — solo dati di curatela, logica comune in digest_lib.py.
 
-Finestra 13:06-16:31 (export Dropbox delle 16:38, giornata ancora in
-corso, nessun media). Passaggio di prevendite tra Gilda e Serena;
-aggiornamento di Emilio su prenotazioni Capodanno/calze/Tombolata e
-convocazione della riunione di venerdì 18/12 (anche con lo sparatore).
-Nessuna menzione di Giovanni Lima.
+Giornata completa 13:06-23:49 (estesa rispetto al run precedente, che si
+fermava alle 16:31: il giorno non era ancora stato chiuso da
+close_past_days.py). Passaggio di prevendite tra Gilda e Serena;
+aggiornamento di Emilio su prenotazioni Capodanno/calze/Tombolata;
+convocazione della riunione di venerdì 18/12 (anche con lo sparatore);
+organizzazione serale per piegare le calze; foto del conteggio calze per
+persona; annuncio di Teresa che cerca personale per Capodanno. Nessuna
+menzione di Giovanni Lima.
 """
 import os
 import sys
@@ -16,9 +19,23 @@ from digest_lib import build_digest
 
 DATE = "2026-12-16"
 
-CURATED = {}
+CURATED = {
+    ("23:49", "Serena Di Stefano"): ("info",
+        "Segnala che Teresa cerca qualcuno per lavorare a Capodanno, "
+        "per chi fosse interessato o conoscesse qualcuno."),
+}
 
-MEDIA_OVERRIDES = {}
+MEDIA_OVERRIDES = {
+    (DATE, "22:24", "Costance Rossi", "IMG-20261216-WA0004.jpg"): (
+        "Foto di un appunto con il conteggio delle calze assegnate a "
+        "ciascuno: Alessandra 3, Gilda 47, Ilenia una cinquantina, "
+        "Ugo 80."),
+    (DATE, "22:37", "Ilenia Piccozzi", "IMG-20261216-WA0006.jpg"): (
+        "Stessa pagina di conteggio calze, con l'aggiunta della riga "
+        "di Antonio (25 calze)."),
+    (DATE, "22:37", "Ilenia Piccozzi", "IMG-20261216-WA0007.jpg"): (
+        "Ripetizione della stessa foto del conteggio calze."),
+}
 
 TEXT_MERGES = [
     {
@@ -62,6 +79,31 @@ TEXT_MERGES = [
             ["15:30", "Elvis Ippoliti"], ["15:44", "Emilio Caniglia"],
             ["15:44", "Emidio Cerasani"], ["15:45", "Emilio Caniglia"],
             ["15:47", "Antonio Aceto"],
+        ],
+    },
+    {
+        "anchor_time": "19:21", "anchor_sender": "Costance Rossi",
+        "type": "info",
+        "text": (
+            "Si organizzano per la serata: Costance chiede chi piega "
+            "le calze stasera e chi apre la sede; Tina può venire "
+            "domani mattina, sperando che qualcuno vada già stasera; "
+            "Gilda conferma che ci sarà anche lei; Antonio Sabatini "
+            "c'è ma non ha le chiavi; Valentina si rende disponibile "
+            "per domani pomeriggio, chiedendo compagnia; Gilda "
+            "potrebbe raggiungerli anche domani pomeriggio se non fa "
+            "troppo tardi a lavoro. Costantino chiede chi apre "
+            "stasera: risponde Ilenia, alle 21. In serata si avviano "
+            "verso la sede (Ugo esulta, Gilda avvisa che passa un "
+            "attimo al bar di Serena prima di arrivare)."
+        ),
+        "members": [
+            ["19:21", "Costance Rossi"], ["19:21", "Costance Rossi"],
+            ["19:22", "Tina Giarrante"], ["19:25", "Gilda Di Iulio"],
+            ["19:26", "Antonio Sabatini"], ["19:26", "Valentina D'Arcadia"],
+            ["19:27", "Gilda Di Iulio"], ["19:46", "Costantino Mariani"],
+            ["19:46", "Ilenia Piccozzi"], ["19:53", "Gilda Di Iulio"],
+            ["21:04", "Ugo Trinchini"], ["21:08", "Gilda Di Iulio"],
         ],
     },
 ]
