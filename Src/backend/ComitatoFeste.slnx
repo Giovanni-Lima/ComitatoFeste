@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/backend/">
     <Project Path="ComitatoFeste.Api/ComitatoFeste.Api.csproj" />
+    <Project Path="ComitatoFeste.CashExtractor/ComitatoFeste.CashExtractor.csproj" />
     <Project Path="ComitatoFeste.Data/ComitatoFeste.Data.csproj" />
     <Project Path="ComitatoFeste.Embedder/ComitatoFeste.Embedder.csproj" />
     <Project Path="ComitatoFeste.Domain/ComitatoFeste.Domain.csproj" />
