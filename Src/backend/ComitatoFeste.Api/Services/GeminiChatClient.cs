@@ -22,18 +22,34 @@ public sealed class GeminiChatClient
     }
 
     /// <summary>
-    /// Genera la risposta con il modello <paramref name="model"/> (es. <c>gemini-3.5-flash-lite</c>).
-    /// Solleva <see cref="GeminiBusyException"/> su 429/5xx (quota o servizio saturo) e
-    /// <see cref="InvalidOperationException"/> per gli altri errori (risposta vuota, bloccata,
-    /// troncata): in entrambi i casi il chiamante può ripiegare sul modello successivo.
+    /// Genera la risposta con il modello <paramref name="model"/> (es. <c>gemini-3.5-flash-lite</c>),
+    /// senza storia di conversazione. Vedi l'overload con <see cref="ChatTurn"/> per i follow-up.
+    /// </summary>
+    public Task<string> GenerateAsync(
+        string model, string system, string user, int maxOutputTokens, CancellationToken ct) =>
+        GenerateAsync(model, system, Array.Empty<ChatTurn>(), user, maxOutputTokens, ct);
+
+    /// <summary>
+    /// Genera la risposta con il modello <paramref name="model"/>, con <paramref name="history"/>
+    /// (turni precedenti già completati, solo testo) prima dell'ultimo messaggio
+    /// <paramref name="user"/>. <c>ChatTurn.Role == "assistant"</c> diventa <c>"model"</c> (Gemini
+    /// non usa "assistant"). Solleva <see cref="GeminiBusyException"/> su 429/5xx (quota o servizio
+    /// saturo) e <see cref="InvalidOperationException"/> per gli altri errori (risposta vuota,
+    /// bloccata, troncata): in entrambi i casi il chiamante può ripiegare sul modello successivo.
     /// </summary>
     public async Task<string> GenerateAsync(
-        string model, string system, string user, int maxOutputTokens, CancellationToken ct)
+        string model, string system, IReadOnlyList<ChatTurn> history, string user, int maxOutputTokens,
+        CancellationToken ct)
     {
+        var contents = history
+            .Select(t => new { role = t.Role == "assistant" ? "model" : "user", parts = new[] { new { text = t.Text } } })
+            .Append(new { role = "user", parts = new[] { new { text = user } } })
+            .ToArray();
+
         var payload = new
         {
             systemInstruction = new { parts = new[] { new { text = system } } },
-            contents = new[] { new { role = "user", parts = new[] { new { text = user } } } },
+            contents,
             generationConfig = new { maxOutputTokens, temperature = 0.2 },
         };
 

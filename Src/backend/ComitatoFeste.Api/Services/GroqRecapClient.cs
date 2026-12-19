@@ -65,25 +65,35 @@ public sealed class GroqRecapClient
         // gpt-oss conta i token di ragionamento nel budget; 4096 basta per una giornata
         // densa (~95 punti) restando sotto il limite 8k token/min del tier gratuito.
         return await ChatAsync(
-            Model, system, user, maxCompletionTokens: 4096, maxAttempts: 4,
+            Model, system, Array.Empty<ChatTurn>(), user, maxCompletionTokens: 4096, maxAttempts: 4,
             truncatedMessage: "Groq ha troncato il verbale (max token raggiunto): riprova o riduci i punti del giorno.",
             ct);
     }
 
     /// <summary>
-    /// Risposta dell'assistente. Prova il 120b senza attese: se è saturo (429/5xx) passa subito al
+    /// Risposta dell'assistente, senza storia di conversazione. Vedi l'overload con
+    /// <see cref="ChatTurn"/> per i follow-up.
+    /// </summary>
+    public Task<(string Content, string Model)> AskAsync(
+        string system, string user, int maxCompletionTokens, CancellationToken ct) =>
+        AskAsync(system, Array.Empty<ChatTurn>(), user, maxCompletionTokens, ct);
+
+    /// <summary>
+    /// Risposta dell'assistente con <paramref name="history"/> (turni precedenti già completati,
+    /// solo testo, formato OpenAI "user"/"assistant") prima dell'ultimo messaggio
+    /// <paramref name="user"/>. Prova il 120b senza attese: se è saturo (429/5xx) passa subito al
     /// 20b, che ha un contatore di quota separato, invece di far aspettare l'utente. Restituisce
     /// anche il modello che ha risposto, per segnalare all'utente quando è il ridotto.
     /// </summary>
     public async Task<(string Content, string Model)> AskAsync(
-        string system, string user, int maxCompletionTokens, CancellationToken ct)
+        string system, IReadOnlyList<ChatTurn> history, string user, int maxCompletionTokens, CancellationToken ct)
     {
         const string truncated =
             "La risposta è stata troncata (max token raggiunto): prova con una domanda più specifica.";
 
         try
         {
-            var content = await ChatAsync(Model, system, user, maxCompletionTokens, maxAttempts: 1, truncated, ct);
+            var content = await ChatAsync(Model, system, history, user, maxCompletionTokens, maxAttempts: 1, truncated, ct);
             return (content, Model);
         }
         catch (GroqBusyException)
@@ -91,25 +101,25 @@ public sealed class GroqRecapClient
             // 429/5xx sul 120b: tocca al 20b (qualche tentativo, ha il suo contatore).
         }
 
-        var fallback = await ChatAsync(FallbackModel, system, user, maxCompletionTokens, maxAttempts: 3, truncated, ct);
+        var fallback = await ChatAsync(FallbackModel, system, history, user, maxCompletionTokens, maxAttempts: 3, truncated, ct);
         return (fallback, FallbackModel);
     }
 
     private async Task<string> ChatAsync(
-        string model, string system, string user, int maxCompletionTokens, int maxAttempts,
-        string truncatedMessage, CancellationToken ct)
+        string model, string system, IReadOnlyList<ChatTurn> history, string user, int maxCompletionTokens,
+        int maxAttempts, string truncatedMessage, CancellationToken ct)
     {
+        var messages = new List<object> { new { role = "system", content = system } };
+        messages.AddRange(history.Select(t => (object)new { role = t.Role == "assistant" ? "assistant" : "user", content = t.Text }));
+        messages.Add(new { role = "user", content = user });
+
         var payload = new
         {
             model,
             temperature = 0.2,
             reasoning_effort = "low",
             max_completion_tokens = maxCompletionTokens,
-            messages = new[]
-            {
-                new { role = "system", content = system },
-                new { role = "user", content = user },
-            },
+            messages = messages.ToArray(),
         };
         var json = JsonSerializer.Serialize(payload);
 

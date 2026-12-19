@@ -258,13 +258,18 @@ Il backend .NET compila pulito e gira contro Postgres locale.
       Il frontend mostra la card sotto il testo (immagine `og:image` in
       hotlink dal sito originale).
     - **Assistente AI** (**in produzione dal 21/9/2026**, nel frontend visibile a
-      tutti i membri dal 22/9/2026, vedi sezione dedicata sotto):
-      `POST /api/assistant/ask {question, from?, to?}` → `{answer, sources[],
-      model, reducedModel, retrieved}`. `[TokenAuth]`. Domanda max 500
-      caratteri; `from`/`to` (yyyy-MM-dd, inclusivi, fuso Roma) restringono la
-      ricerca. 400 su input non valido, 429 + `Retry-After` oltre i limiti, 503
-      se manca `GEMINI_API_KEY` (`GROQ_API_KEY` è solo l'ultimo ripiego) o tutti i
-      modelli sono saturi.
+      tutti i membri dal 22/9/2026, **conversazionale dal `feature/aesir-conversazione`**,
+      vedi sezione dedicata sotto):
+      `POST /api/assistant/ask {question, from?, to?, history?, pinnedPointIds?}` →
+      `{answer, sources[], model, reducedModel, retrieved}`. `[TokenAuth]`. Domanda
+      max 500 caratteri; `from`/`to` (yyyy-MM-dd, inclusivi, fuso Roma) restringono la
+      ricerca; `history` (opzionale, max 6 turni `{role, text}`, `user` max 500
+      caratteri/`assistant` max 3000) e `pinnedPointIds` (opzionale, max 20) rendono
+      la domanda un follow-up — senza, comportamento identico a prima (vedi sotto).
+      400 su input non valido (storia troppo lunga, ruolo diverso da `user`/`assistant`,
+      turno oltre il limite, troppi `pinnedPointIds`), 429 + `Retry-After` oltre i
+      limiti, 503 se manca `GEMINI_API_KEY` (`GROQ_API_KEY` è solo l'ultimo ripiego) o
+      tutti i modelli sono saturi.
     DTO in `Contracts/`, Swagger in Development, CORS dev `localhost:5173/3000`.
     La chiave Groq (solo per `recap`) è risolta da `GroqKey.Resolve()`: env
     `GROQ_API_KEY`, poi file `key.txt` (in `.gitignore`, cercato risalendo
@@ -512,6 +517,54 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   letture sovrapposte né una che continua a parlare mentre si naviga altrove. Verificato con
   `speechSynthesis.speak`/`.cancel` intercettati (icona/classe cambiano, testo passato è
   ripulito, i 3 punti di stop incrementano `cancel`), **non con audio reale su un telefono**.
+  **Conversazionale** (branch `feature/aesir-conversazione`, 19/12/2026, non ancora in `main`):
+  Æsir regge i follow-up ("e chi li porta?", "quando?") **senza nuove tabelle né stato lato
+  server** — la storia la tiene il client in memoria (`aesir.turns`, niente `localStorage`) e la
+  rimanda a ogni domanda. Stati JS ridotti a `idle | thinking | error` (eliminato `done`: una
+  risposta riuscita entra in `aesir.turns` e si torna subito a `idle`); `renderAesir` disegna un
+  `.aesir-thread` con le bolle di tutti i turni completati (domanda + risposta, badge `[n]`,
+  "Fonti (N)", modello, un bottone "Ascolta" **per messaggio** — non più uno fisso, `toggleAesirSpeech`
+  prende il bottone cliccato e ferma quello precedente se diverso) sopra la casella, sempre pronta
+  per il turno successivo; "Nuova conversazione" (ex "Fai un'altra domanda") sta tra il thread e la
+  casella e chiama `resetAesir()` (ora azzera anche `aesir.turns`). In `askAesir`, `history` = le
+  ultime 3 coppie domanda/risposta complete appiattite in 6 turni `{role,text}` (coerente col tetto
+  `MaxHistoryTurns=6` del backend), `pinnedPointIds` = gli id delle fonti dell'ultima risposta (vuoto
+  alla prima domanda). Errore: "Riprova" ora **rilancia subito** la stessa domanda (`askAesir(aesir.pending)`)
+  invece di tornare solo a idle. Tastiera mobile: `.aesir-thread` guadagna uno scroll interno
+  (`max-height:26vh`) sotto `body.aesir-kb`, così con pochi turni vecchi il riquadro domanda+bottone
+  resta visibile sotto la tastiera — verificato solo a viewport 375×812 in locale, non su un telefono
+  vero. Backend (`AssistantContracts.cs`, `AssistantController.cs`, `AssistantService.cs`): `AskRequest`
+  accetta `History` (max 6 turni, ruolo `user`/`assistant`, `user` ≤500 caratteri/`assistant` ≤3000,
+  400 italiano altrimenti) e `PinnedPointIds` (max 20, 400 se di più). `AssistantService.AskAsync`
+  spoglia sempre le citazioni `[n]`/`【n】` dai turni di storia prima di passarli a un modello (anche
+  se il client ne mandasse, per difesa); con storia vuota il comportamento è identico a prima. Con
+  storia non vuota: una chiamata breve a Gemini Flash Lite (`RewriteStandaloneQuestionAsync`,
+  `RewriteMaxOutputTokens=150`) riformula l'ultima domanda in forma autonoma prima di embeddarla: se
+  fallisce (quota/timeout/vuota) ricade **silenziosamente** su "ultima domanda utente della storia +
+  domanda corrente" concatenate, mai un errore all'utente. Dopo il retrieval dei soliti 40 punti più
+  vicini, `RetrieveAsync` ricarica i `PinnedPointIds` mancanti con gli stessi filtri vista-pulita e
+  lo stesso `from`/`to`, li aggiunge (distanza 0, sempre citabili) e taglia il totale a 50 punti
+  tenendo **sempre** i pinned e scartando i top-K più lontani in eccesso. Il prompt di sistema, solo
+  se `history` non è vuota, guadagna una nota (`ConversationContextNote`) che dice di usare i turni
+  precedenti (senza le loro citazioni) per risolvere riferimenti ("quello", "il giorno dopo") ma di
+  prendere i fatti **solo** dai punti numerati del messaggio corrente — le citazioni `[n]` si riferiscono
+  sempre e solo a quella numerazione. `GeminiChatClient.GenerateAsync` e `GroqRecapClient.AskAsync`
+  hanno un overload che accetta `IReadOnlyList<ChatTurn>` (nuovo `ChatTurn.cs`, `Role` stile OpenAI
+  `user`/`assistant`, Gemini lo rimappa internamente a `model`); le firme a 4 argomenti restano come
+  wrapper con storia vuota, comportamento invariato. **Costo quota per una conversazione tipica di
+  5-6 turni**: ogni follow-up aggiunge, oltre a embedding+risposta di sempre, **una chiamata extra a
+  Gemini Flash Lite** per la riscrittura (max 150 token di output, quindi economica) — una conversazione
+  di 6 domande consuma quindi ~6 embedding + ~6 riscritture + 6 risposte invece di 6 embedding + 6
+  risposte: sotto i limiti attuali di `AssistantLimiter` (10/ora/utente, 80/giorno totali, quota Gemini
+  condivisa con l'Embedder) resta ampiamente sostenibile per l'uso di un singolo utente, ma se più
+  persone fanno conversazioni lunghe in parallelo la quota giornaliera Gemini si esaurisce prima.
+  **Verificato dal vivo in locale** (19/12/2026): prima domanda senza storia, due follow-up che
+  richiedevano il contesto ("e chi doveva portare il computer?", "e il giorno dopo cosa è successo?")
+  risolti correttamente, i tre 400 di validazione (storia >6 turni, ruolo non valido, >20
+  `pinnedPointIds`), "Nuova conversazione", layout mobile 375 px con tastiera aperta. **Non verificato**:
+  fallback Gemini→Groq con o senza storia (come già prima di questa modifica), audio TTS reale (ambiente
+  di test senza motore vocale: `speechSynthesis.speaking` resta `false` subito dopo `.speak()`), un
+  telefono vero.
   **Info** = la vecchia Guida (`viewGuide`, ripristinata a destra del menu il
   21/9/2026 dopo un giorno in cui era stata sostituita da Æsir; icona "i") — contenuto statico, nessuna
   chiamata API: due card fianco a fianco (una colonna su mobile), **Android prima**

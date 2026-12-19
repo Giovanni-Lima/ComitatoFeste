@@ -62,6 +62,16 @@ con i relativi file scaricati e rinominati.
    inizialmente visibile solo agli amministratori, **aperto a tutti il
    22/9/2026**); Aiven ha pgvector e la tabella degli embedding,
    applicati a mano lo stesso giorno prima del deploy.
+   **Conversazionale** (branch `feature/aesir-conversazione`, 19/12/2026): follow-up
+   ("e chi li porta?", "quando?") senza nuove tabelle né stato lato server — il client
+   tiene la storia in memoria e la rimanda a ogni domanda insieme agli id delle fonti
+   citate nell'ultima risposta (`pinnedPointIds`, ricaricati e sempre inclusi nel
+   retrieval). Perché una riscrittura con Gemini Flash Lite prima di embeddare, invece
+   di embeddare direttamente l'ultima domanda: un follow-up breve ("e quando?") da solo
+   non è abbastanza specifico da recuperare i punti giusti con pgvector, va prima
+   reso autonomo usando la storia; se la riscrittura fallisce si ricade silenziosamente
+   sulla concatenazione domanda-precedente+domanda-corrente, mai un errore per l'utente.
+   Dettagli e verifica in `CLAUDE.md` (sezione "Assistente AI" → "Conversazionale").
 
 ## Limiti noti della fase di ingestion (non risolti, l'utente li ha accettati per ora)
 

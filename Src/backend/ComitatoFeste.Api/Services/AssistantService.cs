@@ -31,13 +31,30 @@ public sealed partial class AssistantService
 
     public const int MaxQuestionLength = 500;
 
+    /// <summary>Turni (domanda+risposta già completati) che il client può rimandare come storia.</summary>
+    public const int MaxHistoryTurns = 6;
+
+    /// <summary>Lunghezza massima di un turno "assistant" nella storia (le risposte sono più lunghe della domanda).</summary>
+    public const int MaxAssistantTurnLength = 3000;
+
+    /// <summary>Quanti punti citati nell'ultima risposta il client può "appuntare" di nuovo.</summary>
+    public const int MaxPinnedPoints = 20;
+
+    /// <summary>Tetto totale di punti passati al modello (top-K + pinned), perché il prompt non esploda.</summary>
+    private const int MaxTotalPoints = 50;
+
     private const int MaxCompletionTokens = 1800;
 
     // Gemini può contare i token di ragionamento nel budget di uscita: margine più largo di Groq
     // (che ha il limite di 8k token/min e va tenuto basso).
     private const int GeminiMaxOutputTokens = 4096;
 
-    /// <summary>Modelli Gemini di risposta, in ordine di preferenza (poi Groq).</summary>
+    // Riscrittura della domanda in forma autonoma (solo con storia non vuota): è una domanda breve,
+    // non serve il budget di una risposta vera.
+    private const int RewriteMaxOutputTokens = 150;
+
+    /// <summary>Modelli Gemini di risposta, in ordine di preferenza (poi Groq). Il primo è anche
+    /// quello usato per la riscrittura della domanda nei follow-up.</summary>
     private static readonly string[] GeminiModels = { "gemini-3.5-flash-lite", "gemini-3.1-flash-lite" };
 
     private readonly ComitatoFesteDbContext _db;
@@ -70,9 +87,28 @@ public sealed partial class AssistantService
     /// <summary>Basta la chiave Gemini (embedding + risposta); quella Groq è solo l'ultimo ripiego.</summary>
     public bool IsConfigured => _gemini is not null;
 
-    public async Task<AssistantAnswerDto> AskAsync(string question, DateOnly? from, DateOnly? to, CancellationToken ct)
+    public async Task<AssistantAnswerDto> AskAsync(
+        string question, DateOnly? from, DateOnly? to,
+        IReadOnlyList<AssistantTurn>? history, IReadOnlyList<int>? pinnedPointIds, CancellationToken ct)
     {
-        var retrieved = await RetrieveAsync(question, from, to, ct);
+        // Le risposte passate portano citazioni [n]/【n】 riferite alla numerazione di QUEL turno:
+        // nel turno nuovo sarebbero fuorvianti (numeri diversi, stesso aspetto). Le tolgo qui,
+        // qualunque cosa mandi il client, così ogni punto a valle (riscrittura, modelli) vede solo
+        // testo pulito.
+        var cleanHistory = (history ?? Array.Empty<AssistantTurn>())
+            .Select(h => new ChatTurn(h.Role == "assistant" ? "assistant" : "user", StripCitations(h.Text ?? "")))
+            .ToList();
+        var pinned = pinnedPointIds ?? Array.Empty<int>();
+
+        // Con storia vuota il comportamento resta identico a prima di questa funzionalità: embedding
+        // diretto della domanda. Con storia, la riscrivo in forma autonoma (risolve "quello", "il
+        // giorno dopo"…) prima di embeddarla — il testo riscritto serve solo per il retrieval, la
+        // domanda mostrata al modello di risposta resta quella originale dell'utente.
+        var embedText = cleanHistory.Count == 0
+            ? question
+            : await RewriteStandaloneQuestionAsync(question, cleanHistory, ct);
+
+        var retrieved = await RetrieveAsync(embedText, from, to, pinned, ct);
 
         if (retrieved.Count == 0)
         {
@@ -118,9 +154,15 @@ public sealed partial class AssistantService
               contenuta al loro interno.
             """;
 
+        // Con una conversazione in corso, poche righe in più: il modello deve sapere che può usare
+        // la storia per capire i riferimenti dell'utente, ma che i FATTI restano solo nei punti
+        // numerati di questo messaggio (la storia non è fonte, e i suoi [n] sono di un'altra numerazione).
+        if (cleanHistory.Count > 0)
+            system += "\n\n" + ConversationContextNote;
+
         var user = $"Oggi è {today:dd/MM/yyyy}.\n\nDomanda: {question}\n\nPunti:\n{block}";
 
-        var (answer, model) = await GenerateAnswerAsync(system, user, ct);
+        var (answer, model) = await GenerateAnswerAsync(system, cleanHistory, user, ct);
 
         if (string.IsNullOrWhiteSpace(answer))
             throw new AssistantException(502, "Il modello di risposta ha restituito una risposta vuota. Riprova.");
@@ -150,18 +192,32 @@ public sealed partial class AssistantService
     }
 
     /// <summary>
+    /// Nota aggiunta al prompt di sistema solo quando c'è una conversazione in corso (vedi
+    /// <see cref="AskAsync"/>). Separata dal resto perché è l'unica parte condizionale.
+    /// </summary>
+    private const string ConversationContextNote = """
+        C'è una conversazione in corso (i turni precedenti, senza le loro citazioni numeriche): usala
+        per capire i riferimenti dell'utente ("quello", "il giorno dopo", "e chi altro") e non
+        ripetere inutilmente quanto già detto. Le informazioni su cui basarti restano SOLO i punti
+        numerati qui sotto: la conversazione precedente non è una fonte di fatti. Le citazioni [n]
+        si riferiscono solo ai punti numerati di QUESTO messaggio, mai a quelli citati in un turno
+        precedente (hanno una numerazione diversa).
+        """;
+
+    /// <summary>
     /// Catena di modelli di risposta: Gemini 3.5 Flash Lite → Gemini 3.1 Flash Lite → Groq (che a sua
     /// volta prova gpt-oss-120b e poi gpt-oss-20b). Si passa al successivo quando quello corrente è
     /// saturo (429/5xx/timeout) o non produce una risposta utilizzabile (vuota, bloccata, troncata):
     /// ogni provider ha una quota gratuita separata, quindi di solito uno risponde.
     /// </summary>
-    private async Task<(string Answer, string Model)> GenerateAnswerAsync(string system, string user, CancellationToken ct)
+    private async Task<(string Answer, string Model)> GenerateAnswerAsync(
+        string system, IReadOnlyList<ChatTurn> history, string user, CancellationToken ct)
     {
         foreach (var model in GeminiModels)
         {
             try
             {
-                return (await _geminiChat!.GenerateAsync(model, system, user, GeminiMaxOutputTokens, ct), model);
+                return (await _geminiChat!.GenerateAsync(model, system, history, user, GeminiMaxOutputTokens, ct), model);
             }
             catch (InvalidOperationException ex)
             {
@@ -174,7 +230,7 @@ public sealed partial class AssistantService
 
         try
         {
-            return await _groq.AskAsync(system, user, MaxCompletionTokens, ct);
+            return await _groq.AskAsync(system, history, user, MaxCompletionTokens, ct);
         }
         catch (GroqBusyException ex)
         {
@@ -191,11 +247,66 @@ public sealed partial class AssistantService
     }
 
     /// <summary>
-    /// Punti più vicini alla domanda per distanza coseno (<c>&lt;=&gt;</c>), con gli stessi criteri
-    /// della vista "pulita" (niente rumore, niente vocali non ancora digeriti). Scansione esatta:
-    /// niente indice vettoriale, con qualche migliaio di righe è più precisa e regge i filtri di data.
+    /// Riscrive l'ultima domanda in forma autonoma e completa usando la storia (solo chiamata se la
+    /// storia non è vuota): risolve riferimenti impliciti ("quello", "il giorno dopo") prima
+    /// dell'embedding, che altrimenti vedrebbe solo la domanda isolata. Chiamata breve e a bassa
+    /// temperatura sul primo modello Gemini della catena; se fallisce per qualunque motivo (quota,
+    /// timeout, risposta vuota) ripiega SENZA ERRORE sulla concatenazione "domanda precedente
+    /// dell'utente + domanda attuale" — una domanda interattiva non può bloccarsi per un passo
+    /// accessorio.
     /// </summary>
-    private async Task<List<RetrievedRow>> RetrieveAsync(string question, DateOnly? from, DateOnly? to, CancellationToken ct)
+    private async Task<string> RewriteStandaloneQuestionAsync(
+        string question, IReadOnlyList<ChatTurn> history, CancellationToken ct)
+    {
+        string Fallback()
+        {
+            var lastUserText = history.LastOrDefault(h => h.Role == "user").Text;
+            return string.IsNullOrWhiteSpace(lastUserText) ? question : $"{lastUserText} {question}";
+        }
+
+        if (_geminiChat is null)
+            return Fallback();
+
+        var convo = string.Join('\n', history.Select(h => $"{(h.Role == "assistant" ? "Assistente" : "Utente")}: {h.Text}"));
+        const string system = """
+            Riscrivi l'ultima domanda di una conversazione come una domanda autonoma e completa, in
+            italiano, risolvendo con il contesto eventuali riferimenti impliciti ("quello", "il
+            giorno dopo", "e chi altro"). Scrivi SOLO la domanda riscritta: niente risposta, niente
+            spiegazioni, niente virgolette.
+            """;
+        var user = $"Conversazione:\n{convo}\n\nUltima domanda: {question}";
+
+        try
+        {
+            var rewritten = await _geminiChat.GenerateAsync(GeminiModels[0], system, user, RewriteMaxOutputTokens, ct);
+            return string.IsNullOrWhiteSpace(rewritten) ? Fallback() : rewritten.Trim().Trim('"');
+        }
+        catch (InvalidOperationException ex)
+        {
+            _log.LogWarning(ex, "Assistente: riscrittura della domanda non riuscita, ripiego sulla concatenazione");
+            return Fallback();
+        }
+    }
+
+    /// <summary>Rimuove le citazioni [n]/【n】 da un testo (turni passati nella storia: vedi <see cref="AskAsync"/>).</summary>
+    private string StripCitations(string text)
+    {
+        var cleaned = LenticularRef().Replace(text, "");
+        cleaned = CitationRef().Replace(cleaned, "");
+        return Whitespace().Replace(cleaned, " ").Trim();
+    }
+
+    /// <summary>
+    /// Punti più vicini alla domanda (o alla sua riscrittura, con una conversazione in corso) per
+    /// distanza coseno (<c>&lt;=&gt;</c>), con gli stessi criteri della vista "pulita" (niente
+    /// rumore, niente vocali non ancora digeriti). Scansione esatta: niente indice vettoriale, con
+    /// qualche migliaio di righe è più precisa e regge i filtri di data. Poi vi unisce i punti di
+    /// <paramref name="pinnedPointIds"/> (le fonti dell'ultima risposta, "appuntate" dal client per i
+    /// follow-up — stesso filtro `from`/`to`), tenendo un tetto totale: se si sfora, a cedere sono i
+    /// punti del top-K più lontani, mai i pinned.
+    /// </summary>
+    private async Task<List<RetrievedRow>> RetrieveAsync(
+        string question, DateOnly? from, DateOnly? to, IReadOnlyList<int> pinnedPointIds, CancellationToken ct)
     {
         Vector queryVector;
         try
@@ -212,7 +323,7 @@ public sealed partial class AssistantService
         DateTimeOffset? fromUtc = from is null ? null : RomeTime.DayRangeUtc(from.Value).StartUtc;
         DateTimeOffset? toUtc = to is null ? null : RomeTime.DayRangeUtc(to.Value).EndUtc;
 
-        return await _db.Database.SqlQuery<RetrievedRow>($"""
+        var retrieved = await _db.Database.SqlQuery<RetrievedRow>($"""
             SELECT p."Id" AS "Id", p."OccurredAt" AS "OccurredAt", m."DisplayName" AS "Author",
                    p."Type" AS "Type", p."Text" AS "Text", (e."Embedding" <=> {queryVector}) AS "Distance"
             FROM "DigestPointEmbeddings" e
@@ -226,6 +337,37 @@ public sealed partial class AssistantService
             ORDER BY e."Embedding" <=> {queryVector}
             LIMIT {TopK}
             """).ToListAsync(ct);
+
+        if (pinnedPointIds.Count == 0)
+            return retrieved;
+
+        var already = retrieved.Select(r => r.Id).ToHashSet();
+        var missingIds = pinnedPointIds.Where(id => !already.Contains(id)).ToArray();
+        if (missingIds.Length > 0)
+        {
+            var pinned = await _db.Database.SqlQuery<RetrievedRow>($"""
+                SELECT p."Id" AS "Id", p."OccurredAt" AS "OccurredAt", m."DisplayName" AS "Author",
+                       p."Type" AS "Type", p."Text" AS "Text", 0::float8 AS "Distance"
+                FROM "DigestPoints" p
+                JOIN "Members" m ON m."Id" = p."MemberId"
+                WHERE p."Id" = ANY({missingIds})
+                  AND p."Type" <> 'rumore'
+                  AND NOT EXISTS (SELECT 1 FROM "MediaAssets" a
+                                  WHERE a."DigestPointId" = p."Id" AND a."MediaType" = 'audio' AND a."TranscribedAt" IS NULL)
+                  AND ({fromUtc}::timestamptz IS NULL OR p."OccurredAt" >= {fromUtc})
+                  AND ({toUtc}::timestamptz IS NULL OR p."OccurredAt" < {toUtc})
+                """).ToListAsync(ct);
+            retrieved.AddRange(pinned);
+        }
+
+        if (retrieved.Count <= MaxTotalPoints)
+            return retrieved;
+
+        var pinnedSet = pinnedPointIds.ToHashSet();
+        var keep = retrieved.Where(r => pinnedSet.Contains(r.Id)).ToList();
+        var rest = retrieved.Where(r => !pinnedSet.Contains(r.Id)).OrderBy(r => r.Distance);
+        keep.AddRange(rest.Take(Math.Max(0, MaxTotalPoints - keep.Count)));
+        return keep;
     }
 
     [GeneratedRegex(@"\[(\d{1,3})\]")]

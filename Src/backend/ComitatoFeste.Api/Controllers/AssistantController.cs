@@ -44,6 +44,22 @@ public sealed class AssistantController : ControllerBase
         if (request.From is { } from && request.To is { } to && from > to)
             return BadRequest("'from' non può essere successivo a 'to'.");
 
+        var history = request.History ?? Array.Empty<AssistantTurn>();
+        if (history.Count > AssistantService.MaxHistoryTurns)
+            return BadRequest($"La conversazione è troppo lunga (massimo {AssistantService.MaxHistoryTurns} turni).");
+        foreach (var turn in history)
+        {
+            if (turn.Role != "user" && turn.Role != "assistant")
+                return BadRequest("Ogni turno della conversazione deve avere ruolo 'user' o 'assistant'.");
+            var limit = turn.Role == "user" ? AssistantService.MaxQuestionLength : AssistantService.MaxAssistantTurnLength;
+            if ((turn.Text?.Length ?? 0) > limit)
+                return BadRequest($"Un turno '{turn.Role}' della conversazione supera i {limit} caratteri.");
+        }
+
+        var pinnedPointIds = request.PinnedPointIds ?? Array.Empty<int>();
+        if (pinnedPointIds.Count > AssistantService.MaxPinnedPoints)
+            return BadRequest($"Troppi punti citati (massimo {AssistantService.MaxPinnedPoints}).");
+
         if (!_assistant.IsConfigured)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 "Assistente non configurato: manca GEMINI_API_KEY sull'API.");
@@ -76,7 +92,7 @@ public sealed class AssistantController : ControllerBase
                     "L'assistente è occupato con altre domande: riprova tra qualche secondo.");
             }
 
-            var answer = await _assistant.AskAsync(question, request.From, request.To, ct);
+            var answer = await _assistant.AskAsync(question, request.From, request.To, history, pinnedPointIds, ct);
             succeeded = true;
             return Ok(answer);
         }

@@ -498,8 +498,13 @@
     .aesir-hello{margin:6px 0 0;font-family:var(--font-display);font-size:28px;letter-spacing:.03em;color:var(--ink)}
     .aesir-sub{margin:-8px 0 0;color:var(--muted);font-size:14px;line-height:1.5}
     .aesir:not([data-state="idle"]) .aesir-hello,
-    .aesir:not([data-state="idle"]) .aesir-sub{display:none}
+    .aesir:not([data-state="idle"]) .aesir-sub,
+    .aesir.has-turns .aesir-hello,
+    .aesir.has-turns .aesir-sub{display:none}
     .aesir-stage{width:100%;display:flex;flex-direction:column;align-items:stretch;gap:14px;text-align:left}
+    /* Turni già completati del thread: stesso spaziamento verticale di .aesir-stage, in un
+       contenitore a parte così su mobile a tastiera aperta può scorrere per conto suo (sotto). */
+    .aesir-thread{display:flex;flex-direction:column;gap:14px}
     .aesir-form{display:flex;flex-direction:column;gap:10px}
     .aesir-form textarea{width:100%;min-height:88px;resize:vertical;padding:12px 14px;border:1px solid var(--line);
       border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;line-height:1.45}
@@ -564,6 +569,10 @@
       body.aesir-kb .navitem{padding:4px 2px;gap:1px;line-height:1}
       body.aesir-kb .navitem svg{width:18px;height:18px}
       body.aesir-kb .aesir{gap:12px}
+      /* Il thread (turni precedenti) scorre per conto suo in uno spazio limitato: casella e
+         pulsante "Chiedi" (o lo stato in corso/errore) restano sempre visibili sotto, invece di
+         essere spinti fuori schermo da una conversazione lunga. */
+      body.aesir-kb .aesir-thread{max-height:26vh;overflow-y:auto;padding-right:2px}
     }
     @media (max-width:820px){.aesir-btn{align-self:stretch}.aesir-btn.again{align-self:stretch}}
 
@@ -2030,20 +2039,30 @@
       if (b) setView(b.dataset.view);
     };
 
-    // --- Æsir: assistente AI ------------------------------------------------
-    // Stati: idle (casella domanda, volto neutro) → thinking (volto concentrato) → done (volto
-    // felice + risposta + "Fai un'altra domanda") | error (volto triste + "Riprova").
-    // POST /api/assistant/ask; la risposta cita i punti come [n] (vedi `sources`).
-    const aesir = { state: "idle", q: "", res: null, err: "" };
-    const AESIR_MOOD = { idle: "neutral", thinking: "working", done: "happy", error: "sad" };
+    // --- Æsir: assistente AI (conversazione multi-turno) ---------------------
+    // Stati: idle (casella pronta, thread sotto con i turni già completati) → thinking (volto
+    // concentrato, domanda in corso) → error (volto triste + "Riprova", la domanda resta). Niente
+    // più stato "done" a sé: una risposta arrivata entra in `turns` e si torna subito a idle, con
+    // la casella pronta per il prossimo follow-up (il volto resta "happy" finché la conversazione
+    // non riparte da zero). La storia la tiene SOLO il client (array `turns`, in memoria, azzerata
+    // da `resetAesir`): il server non la persiste, vedi POST /api/assistant/ask (history/pinnedPointIds).
+    const aesir = { state: "idle", q: "", pending: "", err: "", turns: [] };
 
-    // Ripartenza da zero: azzera domanda/risposta/errore e invalida la richiesta eventualmente in volo
-    // (la sua risposta, quando arriva, viene scartata: `aesirReq` è cambiato).
+    // working mentre aspetta una risposta, sad in errore, happy appena c'è almeno un turno
+    // completato (resta tale finché non si riparte da zero), altrimenti neutro.
+    function aesirMood(){
+      if (aesir.state === "thinking") return "working";
+      if (aesir.state === "error") return "sad";
+      return aesir.turns.length ? "happy" : "neutral";
+    }
+
+    // Ripartenza da zero: azzera l'intera conversazione e invalida la richiesta eventualmente in
+    // volo (la sua risposta, quando arriva, viene scartata: `aesirReq` è cambiato).
     let aesirReq = 0;
     function resetAesir(){
       stopAesirSpeech();
       aesirReq++;
-      aesir.state = "idle"; aesir.q = ""; aesir.res = null; aesir.err = "";
+      aesir.state = "idle"; aesir.q = ""; aesir.pending = ""; aesir.err = ""; aesir.turns = [];
     }
 
     // Tastiera virtuale (Android): all'apertura il browser scorre la pagina per mostrare la casella e
@@ -2115,7 +2134,11 @@
       off: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
       on: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>`,
     };
+    // Un solo aesirUtterance alla volta anche con più messaggi nel thread: `aesirSpeakBtn` tiene
+    // traccia di QUALE pulsante "ascolta" è acceso, per spegnere quello giusto (icona/classe)
+    // quando si passa a un altro messaggio o si lascia la vista.
     let aesirUtterance = null;
+    let aesirSpeakBtn = null;
 
     // Testo pulito per la lettura: via i marcatori markdown e i numeri di citazione [n]/【n】, che
     // altrimenti il sintetizzatore leggerebbe alla lettera ("parentesi quadra uno").
@@ -2132,16 +2155,21 @@
       aesirUtterance = null;
       document.getElementById("aesirFace")?.classList.remove("speaking-audio");
       try { speechSynthesis.cancel(); } catch (e) { /* API assente: niente da fermare */ }
-      const btn = document.getElementById("aesirSpeak");
-      if (btn) {
-        btn.classList.remove("speaking");
-        btn.setAttribute("aria-pressed", "false");
-        btn.innerHTML = AESIR_SPEAK_ICONS.off;
+      if (aesirSpeakBtn) {
+        aesirSpeakBtn.classList.remove("speaking");
+        aesirSpeakBtn.setAttribute("aria-pressed", "false");
+        aesirSpeakBtn.innerHTML = AESIR_SPEAK_ICONS.off;
       }
+      aesirSpeakBtn = null;
     }
 
-    function toggleAesirSpeech(answer){
-      if (aesirUtterance) { stopAesirSpeech(); return; }
+    // `btn` è il pulsante "ascolta" del messaggio specifico cliccato (ce n'è uno per turno nel
+    // thread). Un secondo clic sullo STESSO pulsante interrompe la lettura; un clic su un pulsante
+    // DIVERSO interrompe quella in corso e fa partire la nuova, senza mai sovrapporle.
+    function toggleAesirSpeech(answer, btn){
+      const wasSameButton = aesirSpeakBtn === btn;
+      if (aesirUtterance) stopAesirSpeech();
+      if (wasSameButton) return;
       if (!("speechSynthesis" in window)) { toast("Il browser non supporta la lettura ad alta voce.", "err"); return; }
       const u = new SpeechSynthesisUtterance(aesirSpeechText(answer));
       u.lang = "it-IT";
@@ -2155,29 +2183,68 @@
       if (it) u.voice = it;
       u.onend = u.onerror = stopAesirSpeech;
       aesirUtterance = u;
+      aesirSpeakBtn = btn;
       document.getElementById("aesirFace")?.classList.add("speaking-audio");
-      const btn = document.getElementById("aesirSpeak");
-      if (btn) {
-        btn.classList.add("speaking");
-        btn.setAttribute("aria-pressed", "true");
-        btn.innerHTML = AESIR_SPEAK_ICONS.on;
-      }
+      btn.classList.add("speaking");
+      btn.setAttribute("aria-pressed", "true");
+      btn.innerHTML = AESIR_SPEAK_ICONS.on;
       speechSynthesis.speak(u);
+    }
+
+    // Markup di un turno già completato: domanda + risposta con badge [n], "Ascolta", fonti e
+    // modello. `data-turn` sul pulsante "ascolta" lo lega al testo giusto in `wireAesirSpeakButtons`.
+    function aesirTurnHtml(t, i){
+      const sources = t.sources || [];
+      return `<div class="aesir-q">${esc(t.question)}</div>` +
+        `<div class="aesir-answer-wrap"><div class="aesir-answer">${aesirFormat(t.answer, sources)}</div>` +
+        `<button type="button" class="aesir-speak" data-turn="${i}" aria-pressed="false" title="Ascolta la risposta">${AESIR_SPEAK_ICONS.off}</button></div>` +
+        aesirSources(sources) +
+        (t.model ? `<div class="aesir-meta">${esc(t.model)}${t.reducedModel ? " · modello di riserva" : ""}</div>` : "");
+    }
+
+    // Da richiamare dopo ogni render: ricollega i pulsanti "ascolta" dei turni già nel thread
+    // (ricreati ogni volta dall'innerHTML) al testo della LORO risposta.
+    function wireAesirSpeakButtons(){
+      document.querySelectorAll("#aesirStage .aesir-speak[data-turn]").forEach(btn => {
+        const t = aesir.turns[+btn.dataset.turn];
+        if (t) btn.onclick = () => toggleAesirSpeech(t.answer, btn);
+      });
+    }
+
+    // Porta in vista l'ultimo elemento dello stage (l'input pronta, o lo stato in corso): lo
+    // "scroll automatico all'ultimo messaggio" del thread. Rimandato di un frame perché il DOM
+    // appena scritto da innerHTML abbia le dimensioni giuste.
+    function scrollAesirToBottom(){
+      requestAnimationFrame(() => {
+        const stage = el("aesirStage"), last = stage && stage.lastElementChild;
+        if (last) last.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      });
     }
 
     function renderAesir(){
       const root = el("viewAesir").firstElementChild;
       const face = el("aesirFace"), stage = el("aesirStage");
       root.dataset.state = aesir.state;
-      face.dataset.mood = AESIR_MOOD[aesir.state];
+      root.classList.toggle("has-turns", aesir.turns.length > 0);   // nasconde il saluto una volta avviata la conversazione
+      face.dataset.mood = aesirMood();
       face.classList.remove("typing");
       document.body.classList.remove("aesir-kb");
-      const quote = `<div class="aesir-q">${esc(aesir.q)}</div>`;
+
+      // Il thread (turni già completati) sta in un contenitore a parte: a tastiera aperta su
+      // mobile diventa lui a scorrere internamente, mentre casella e pulsante restano fissi sotto
+      // (vedi body.aesir-kb .aesir-thread nel CSS) — altrimenti scorre tutta la pagina, come il
+      // resto del sito.
+      const thread = aesir.turns.length
+        ? `<div class="aesir-thread" id="aesirThread">${aesir.turns.map(aesirTurnHtml).join("")}</div>` : "";
 
       if (aesir.state === "idle") {
-        stage.innerHTML = `<form class="aesir-form" id="aesirForm">
-          <textarea id="aesirQ" rows="2" maxlength="500" placeholder="Scrivi la tua domanda…" aria-label="La tua domanda"></textarea>
-          <button type="submit" class="aesir-btn" id="aesirSend">Chiedi</button></form>`;
+        stage.innerHTML = thread +
+          `<form class="aesir-form" id="aesirForm">
+            <textarea id="aesirQ" rows="2" maxlength="500" placeholder="Scrivi la tua domanda…" aria-label="La tua domanda"></textarea>
+            <button type="submit" class="aesir-btn" id="aesirSend">Chiedi</button></form>` +
+          (aesir.turns.length ? `<button type="button" class="aesir-btn again" id="aesirAgain">Nuova conversazione</button>` : "");
+        wireAesirSpeakButtons();
+        if (aesir.turns.length) el("aesirAgain").onclick = () => { resetAesir(); renderAesir(); };
         const q = el("aesirQ"), send = el("aesirSend");
         q.value = aesir.q;
         const sync = () => { aesir.q = q.value; send.disabled = !q.value.trim(); };
@@ -2198,41 +2265,46 @@
         });
         el("aesirForm").onsubmit = (e) => { e.preventDefault(); askAesir(q.value); };
         sync();
-        // Focus automatico solo dove non fa comparire la tastiera a schermo.
-        if (view === "aesir" && matchMedia("(hover: hover)").matches) q.focus();
+        // Focus automatico solo dove non fa comparire la tastiera a schermo, e solo alla prima
+        // domanda: dopo un follow-up il focus sposterebbe lo scroll mentre si legge la risposta.
+        if (view === "aesir" && !aesir.turns.length && matchMedia("(hover: hover)").matches) q.focus();
       } else if (aesir.state === "thinking") {
-        stage.innerHTML = quote + `<div class="aesir-status">Sto cercando tra i messaggi<span class="dots"><i></i><i></i><i></i></span></div>`;
-      } else if (aesir.state === "done") {
-        const r = aesir.res, sources = r.sources || [];
-        // Il pulsante sta SOPRA la risposta: con risposte lunghe è raggiungibile senza scorrere.
-        stage.innerHTML =
-          `<button type="button" class="aesir-btn again" id="aesirAgain">Fai un'altra domanda</button>` + quote +
-          `<div class="aesir-answer-wrap"><div class="aesir-answer">${aesirFormat(r.answer, sources)}</div>` +
-          `<button type="button" class="aesir-speak" id="aesirSpeak" aria-pressed="false" title="Ascolta la risposta">${AESIR_SPEAK_ICONS.off}</button></div>` +
-          aesirSources(sources) +
-          (r.model ? `<div class="aesir-meta">${esc(r.model)}${r.reducedModel ? " · modello di riserva" : ""}</div>` : "");
-        el("aesirAgain").onclick = () => { resetAesir(); renderAesir(); };
-        el("aesirSpeak").onclick = () => toggleAesirSpeech(r.answer);
+        stage.innerHTML = thread + `<div class="aesir-q">${esc(aesir.pending)}</div>` +
+          `<div class="aesir-status">Sto cercando tra i messaggi<span class="dots"><i></i><i></i><i></i></span></div>`;
+        wireAesirSpeakButtons();
       } else {
-        stage.innerHTML = quote + `<div class="aesir-err">${esc(aesir.err)}</div>` +
+        stage.innerHTML = thread + `<div class="aesir-q">${esc(aesir.pending)}</div>` +
+          `<div class="aesir-err">${esc(aesir.err)}</div>` +
           `<button type="button" class="aesir-btn again" id="aesirRetry">Riprova</button>`;
-        el("aesirRetry").onclick = () => { aesir.state = "idle"; renderAesir(); };   // la domanda resta nella casella
+        wireAesirSpeakButtons();
+        el("aesirRetry").onclick = () => askAesir(aesir.pending);   // la domanda resta quella, il thread non si spezza
       }
+      scrollAesirToBottom();
     }
 
+    // Manda `question`: in coda gli ultimi 3 scambi già completati (6 turni, il tetto lato server)
+    // come storia solo testo, e gli id delle fonti dell'ultima risposta come "pinnedPointIds" (così
+    // un follow-up può ancora attingere a un punto citato prima anche se non è più nel nuovo top-K).
     async function askAesir(question){
       const q = (question || "").trim();
       if (!q || aesir.state === "thinking") return;
       stopAesirSpeech();
       const my = ++aesirReq;
-      aesir.q = q; aesir.state = "thinking";
+      aesir.q = ""; aesir.pending = q; aesir.state = "thinking";
       renderAesir();
+
+      const history = aesir.turns.slice(-3).flatMap(t => [
+        { role: "user", text: t.question }, { role: "assistant", text: t.answer },
+      ]);
+      const lastTurn = aesir.turns[aesir.turns.length - 1];
+      const pinnedPointIds = lastTurn ? (lastTurn.sources || []).map(s => s.id).slice(0, 20) : [];
+
       let next = null, unauthorized = false;
       try {
         const r = await fetch(`${API}/api/assistant/ask`, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ question: q }),
+          body: JSON.stringify({ question: q, history, pinnedPointIds }),
         });
         if (r.status === 401) {
           unauthorized = true;
@@ -2245,15 +2317,22 @@
           next = { state: "error", err: body && !body.startsWith("{") && body.length < 300
             ? body : `Qualcosa è andato storto (HTTP ${r.status}). Riprova tra poco.` };
         } else {
-          next = { state: "done", res: await r.json() };
+          next = { state: "turn", res: await r.json() };
         }
       } catch (e) {
         next = { state: "error", err: "Non riesco a contattare il server. Controlla la connessione e riprova." };
       }
       if (unauthorized) { setToken(null); showLogin(); }
       if (my !== aesirReq) return;   // l'utente ha lasciato la vista / ripartito da zero: risposta vecchia, si scarta
-      if (unauthorized) aesir.state = "idle";
-      else { aesir.state = next.state; if (next.res) aesir.res = next.res; if (next.err) aesir.err = next.err; }
+      if (unauthorized) {
+        aesir.state = "idle"; aesir.q = q; aesir.pending = "";
+      } else if (next.state === "turn") {
+        const r = next.res;
+        aesir.turns.push({ question: q, answer: r.answer, sources: r.sources || [], model: r.model, reducedModel: r.reducedModel });
+        aesir.pending = ""; aesir.state = "idle";
+      } else {
+        aesir.state = "error"; aesir.err = next.err;   // aesir.pending resta la domanda fallita, per "Riprova"
+      }
       renderAesir();
     }
 

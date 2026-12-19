@@ -53,17 +53,24 @@ variabile d'ambiente il login è disattivato e il sito è aperto.
 
 ## Assistente AI
 
-`POST /api/assistant/ask {question, from?, to?}` (`[TokenAuth]`) risponde a
-domande in linguaggio naturale sui punti del digest: embedding della domanda con
-Gemini → 40 punti più vicini con pgvector → risposta con citazioni `[n]` dalla
-catena Gemini 3.5 Flash Lite → Gemini 3.1 Flash Lite → Groq (vedi `CLAUDE.md`,
-sezione "Assistente AI"). Richiede `GEMINI_API_KEY` (o `gemini.key.txt`) e gli
-embedding già calcolati (`ComitatoFeste.Embedder`); `GROQ_API_KEY` (o `key.txt`)
-serve solo come ultimo ripiego. Senza chiave Gemini risponde 503. Limiti per utente/giorno
-in memoria (`Assistant:PerUserPerHour|GlobalPerDay|MaxConcurrent`). In locale il
-login è attivo: `POST /api/auth/login` e poi "Authorize" in Swagger.
+`POST /api/assistant/ask {question, from?, to?, history?, pinnedPointIds?}`
+(`[TokenAuth]`) risponde a domande in linguaggio naturale sui punti del digest:
+embedding della domanda con Gemini → 40 punti più vicini con pgvector →
+risposta con citazioni `[n]` dalla catena Gemini 3.5 Flash Lite → Gemini 3.1
+Flash Lite → Groq (vedi `CLAUDE.md`, sezione "Assistente AI"). `history`
+(opzionale, max 6 turni `{role: "user"|"assistant", text}`) e `pinnedPointIds`
+(opzionale, max 20 id) rendono la domanda un follow-up di una conversazione:
+senza di loro il comportamento è lo stesso di sempre, una domanda isolata — la
+storia la tiene il client, nessuno stato lato server. Richiede `GEMINI_API_KEY`
+(o `gemini.key.txt`) e gli embedding già calcolati (`ComitatoFeste.Embedder`);
+`GROQ_API_KEY` (o `key.txt`) serve solo come ultimo ripiego. Senza chiave Gemini
+risponde 503. Limiti per utente/giorno in memoria
+(`Assistant:PerUserPerHour|GlobalPerDay|MaxConcurrent`). In locale il login è
+attivo: `POST /api/auth/login` e poi "Authorize" in Swagger.
 Il frontend ha la vista **Æsir** (voce di menu al posto di "Guida"): un volto con
-occhi espressivi (neutro → concentrato → felice) sopra la casella della domanda.
+occhi espressivi (neutro → concentrato → felice) sopra un thread a bolle con la
+conversazione, domanda e risposta alternate; la casella resta pronta sotto
+l'ultimo messaggio per il follow-up successivo.
 
 ## Note
 
