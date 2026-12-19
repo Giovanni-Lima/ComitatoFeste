@@ -32,6 +32,8 @@ param(
     [string]$TranscriberArgs = "",
     [string]$EmbedderArgs = "",
     [switch]$SkipEmbedder,
+    [string]$CashExtractorArgs = "",
+    [switch]$SkipCashExtractor,
     [switch]$SkipNotify
 )
 
@@ -168,6 +170,18 @@ if (-not $SkipEmbedder) {
         10 { Write-Host "Embedding parziale: quota Gemini esaurita - i punti mancanti verranno ripresi al prossimo run." -ForegroundColor Yellow }
         default { Write-Host "Embedder non riuscito (exit $LASTEXITCODE) - non bloccante, i punti mancanti verranno ripresi al prossimo run." -ForegroundColor Yellow }
     }
+}
+
+# Estrazione cifre di denaro per la vista Cassa (vedi CLAUDE.md "Cassa"): come l'Embedder, dopo il
+# Transcriber e incrementale di suo (hash per punto: ricalcola solo i punti nuovi/cambiati, salta
+# da solo quelli gia' protetti da una correzione/esclusione admin), quindi non serve -Since. NON
+# bloccante: un errore qui non deve far sembrare fallito l'aggiornamento Aiven appena riuscito, i
+# punti mancanti vengono ripresi al prossimo run. -SkipCashExtractor lo salta.
+if (-not $SkipCashExtractor) {
+    Write-Host "`n== Estrazione cifre di denaro (vista Cassa) verso Aiven ==" -ForegroundColor Cyan
+    $cashExtractorExtra = $CashExtractorArgs.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+    dotnet run --project (Join-Path $repoRoot "Src/backend/ComitatoFeste.CashExtractor") -- @cashExtractorExtra
+    if ($LASTEXITCODE -ne 0) { Write-Host "CashExtractor non riuscito (exit $LASTEXITCODE) - non bloccante, i punti mancanti verranno ripresi al prossimo run." -ForegroundColor Yellow }
 }
 
 # Chiusura giorni passati (vedi CLAUDE.md, regola 12/9/2026): a questo punto Aiven ha
