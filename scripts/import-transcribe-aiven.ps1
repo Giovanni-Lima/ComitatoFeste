@@ -32,8 +32,6 @@ param(
     [string]$TranscriberArgs = "",
     [string]$EmbedderArgs = "",
     [switch]$SkipEmbedder,
-    [string]$CashExtractorArgs = "",
-    [switch]$SkipCashExtractor,
     [switch]$SkipNotify
 )
 
@@ -172,17 +170,14 @@ if (-not $SkipEmbedder) {
     }
 }
 
-# Estrazione cifre di denaro per la vista Cassa (vedi CLAUDE.md "Cassa"): come l'Embedder, dopo il
-# Transcriber e incrementale di suo (hash per punto: ricalcola solo i punti nuovi/cambiati, salta
-# da solo quelli gia' protetti da una correzione/esclusione admin), quindi non serve -Since. NON
-# bloccante: un errore qui non deve far sembrare fallito l'aggiornamento Aiven appena riuscito, i
-# punti mancanti vengono ripresi al prossimo run. -SkipCashExtractor lo salta.
-if (-not $SkipCashExtractor) {
-    Write-Host "`n== Estrazione cifre di denaro (vista Cassa) verso Aiven ==" -ForegroundColor Cyan
-    $cashExtractorExtra = $CashExtractorArgs.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
-    dotnet run --project (Join-Path $repoRoot "Src/backend/ComitatoFeste.CashExtractor") -- @cashExtractorExtra
-    if ($LASTEXITCODE -ne 0) { Write-Host "CashExtractor non riuscito (exit $LASTEXITCODE) - non bloccante, i punti mancanti verranno ripresi al prossimo run." -ForegroundColor Yellow }
-}
+# Estrazione cifre di denaro per la vista Cassa: DISATTIVATA (decisione 19/12/2026, dopo un run
+# reale contro Aiven). Il CashExtractor rifà la stessa scansione su TUTTA la vista pulita a ogni
+# esecuzione, e i punti che la curatela manuale aveva esaminato e scartato (nessuna voce reale) non
+# hanno alcuna traccia a DB che li segnali come "già rivisti" - restano a zero righe, quindi il
+# CashExtractor li ritiene "mai esaminati" e ci riprova, inserendo voci automatiche non verificate
+# in produzione (successo reale: 40 voci su punti di settembre, poi cancellate a mano). I dati di
+# Cassa si inseriscono solo a mano in fase di curatela del digest, come già deciso per lo storico.
+# Il progetto ComitatoFeste.CashExtractor resta nel repo ma non va più lanciato dalla pipeline.
 
 # Chiusura giorni passati (vedi CLAUDE.md, regola 12/9/2026): a questo punto Aiven ha
 # appena ricevuto import+trascrizione, quindi qualunque giorno precedente a quello

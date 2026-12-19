@@ -409,10 +409,10 @@ Il backend .NET compila pulito e gira contro Postgres locale.
     `sconosciuto`; (2) con `EventName` noti vuoti il prompt includeva un placeholder letterale
     (`"(nessuno ancora)"`) che un modello ha copiato in un `EventName` reale — ora quella nota è
     omessa del tutto quando la lista è vuota, con un'istruzione esplicita a non inventare nomi
-    di evento. **Integrato in `import-transcribe-aiven.ps1`** (passo dopo l'Embedder e prima di
-    `close_past_days.py`, non bloccante come l'Embedder; salta con `-SkipCashExtractor`,
-    argomenti extra con `-CashExtractorArgs`), ma **non ancora lanciato contro Aiven/produzione**
-    né verificato lì.
+    di evento. **Rimosso da `import-transcribe-aiven.ps1` il 19/12/2026** (decisione dell'utente,
+    dopo il primo run reale contro Aiven, vedi sotto "Cassa"): il progetto resta nel repo (può
+    ancora girare a mano, es. per `--dry-run`/analisi) ma **non fa più parte della pipeline
+    automatica** — i dati di Cassa si inseriscono solo a mano in fase di curatela del digest.
 - `Src/backend/ComitatoFeste.Api/wwwroot/index.html` — frontend
   self-contained (vanilla JS, nessun build), "Comitato feste 87 — Agenda",
   servito dall'API stessa. Note operative in
@@ -1011,12 +1011,14 @@ prompt injection dai messaggi del gruppo) e dà precedenza ai punti più recenti
   diversi per ruolo, vedi `AssistantLimiter` sopra. Verificato: pgvector 0.8.6 su
   Aiven, 1 GB di storage ampiamente sufficienti (~3 KB/punto).
 
-## Cassa (branch `feature/cassa`, dicembre 2026 — non ancora su `develop`/`main`)
+## Cassa (in produzione dal 19/12/2026, dati inseriti solo a mano)
 
-**Stato (19/12/2026)**: backend, estrattore e frontend fatti e collaudati end-to-end in
-locale (DB `comitatofeste-db`, 217 punti di test 11–17/9). **Nessuna migration applicata
-ad Aiven, nessun push/merge**: per istruzione esplicita dell'utente, questo branch commita
-solo in locale finché non arriva un via libera esplicito.
+**Stato (19/12/2026)**: `feature/cassa` chiusa su `develop`, `main` allineato e pushato —
+**in produzione** (Render, autoDeploy da `main`). Migration `AddCashEntries` era già
+applicata ad Aiven da prima del merge (fatta a mano durante la curatela manuale sotto,
+non da questo merge). Visibilità confermata con l'utente al momento del merge: `GET
+/api/cash/summary`/`entries` aperti a **tutti i membri**, simmetrico ad Æsir, nessun
+`[TokenAuth(MemberRole.Amministratore)]`.
 
 Origine: prompt dell'utente che chiedeva (1) di rimuovere la vista "Top"/Importanti dal
 frontend — **l'utente ha poi corretto la richiesta a metà lavoro**: "puoi anche evitare
@@ -1027,40 +1029,38 @@ frontend non li chiama più (vedi "Struttura") — e (2) di aggiungere al suo po
 uscite, preventivi per servizi, budget), con citazione sempre riconducibile al punto di
 origine, correggibile/nascondibile dagli admin, **non pensata come contabilità ufficiale**.
 
-Pipeline: `ComitatoFeste.CashExtractor` (vedi "Struttura") legge la vista pulita dei
-`DigestPoint`, scarta quelli senza segnali di denaro (prefiltro regex, deliberatamente
-generoso), ed estrae con la stessa catena di modelli di Æsir una o più `CashEntry` per
-punto (un punto può generare più voci: es. un messaggio che riassume più spese). L'API
-(`CashController`) espone un prospetto calcolato (`GET /api/cash/summary`) e l'elenco
+L'API (`CashController`) espone un prospetto calcolato (`GET /api/cash/summary`) e l'elenco
 grezzo filtrabile (`GET /api/cash/entries`); il frontend (vista **Cassa**, vedi
-"Struttura") lo mostra in due tab. **Æsir non usa ancora `CashEntries`** (fuori scopo per
-questo giro, segnalato esplicitamente nel prompt originale).
+"Struttura") lo mostra in due tab (Rendiconto/Preventivi, niente più Budget né "voci
+nascoste" nel frontend dal 19/12/2026, vedi "Struttura"). **Æsir non usa `CashEntries`**
+(fuori scopo, segnalato esplicitamente nel prompt originale).
 
 **Perché un'entità N:1 con `DigestPoint` e non 1:1 come `DigestPointEmbedding`**: un punto
 può contenere più cifre distinte (es. "spese: 25€ di energia, 55€ di gas" → due `CashEntry`
 sullo stesso punto).
 
-**Protezione delle correzioni admin** (`IsVerified`/`IsHidden`): un punto con almeno una
-voce protetta viene saltato **per intero** da una ri-estrazione, non solo quella voce — se
-venisse ri-estratta solo la voce protetta e le altre no, un cambio di testo del punto
-produrrebbe un mix incoerente fra voci vecchie e nuove sullo stesso punto. Collaudato
-esplicitamente (vedi "Struttura" → `ComitatoFeste.CashExtractor`).
+**`ComitatoFeste.CashExtractor` (estrazione automatica via LLM) è stato scartato il
+19/12/2026, dopo un run reale contro Aiven**: il progetto esiste ancora nel repo (vedi
+"Struttura") ma **non fa più parte della pipeline** (rimosso da
+`import-transcribe-aiven.ps1`). Motivo, dai fatti osservati quel giorno: dei 373 punti
+candidati (prefiltro regex su tutta la vista pulita) esaminati a mano durante la curatela
+iniziale, solo 164 erano cifre reali da tenere — gli altri ~209 sono stati scartati
+deliberatamente, ma uno scarto manuale **non lascia traccia a DB** (zero righe =
+indistinguibile da "mai esaminato"). La protezione `IsVerified`/`IsHidden` blinda solo i
+punti che hanno **già almeno una voce**, quindi non protegge gli scarti: al primo run reale
+della pipeline (puntata su Aiven per il digest del 19/12) il CashExtractor ha rianalizzato
+da solo tutta la vista pulita (1840 punti, 268 "da estrarre") e inserito **40 voci
+automatiche non verificate** su punti di inizio settembre già passati al vaglio manuale,
+visibili a tutti i membri senza alcuna revisione — cancellate a mano subito dopo
+(`DELETE FROM "CashEntries" WHERE "Model" <> 'manuale'`). **Decisione**: i dati di Cassa si
+inseriscono **solo a mano in fase di curatela del digest** (come già per lo storico), mai
+via estrazione automatica — stesso principio per cui l'export/digest in generale richiede
+sempre lettura e giudizio umano, non un classificatore cieco. Se in futuro si volesse
+riconsiderare l'automazione, serve prima un modo per marcare "esaminato, nessuna voce" (non
+solo "ha una voce protetta") — non ancora progettato.
 
-**Decisioni ancora da confermare con l'utente** (non implicite nel prompt originale):
-- **Visibilità**: `GET /api/cash/summary`/`entries` sono aperti a tutti i membri (nessun
-  `[TokenAuth(MemberRole.Amministratore)]`), simmetrico ad Æsir — ma il prompt originale
-  non lo specificava esplicitamente, a differenza di Æsir dove è stata una decisione
-  discussa a parte il 22/9/2026. Da confermare prima di un eventuale merge/deploy.
-- **Ordine di deploy**: con la Parte 1 rimasta frontend-only (nessuna `RemoveDigestPointImportant`),
-  l'unica migration di questo branch è `AddCashEntries` — additiva, nessun conflitto
-  d'ordine con `AddDigestPointImportant` o altre migration già in produzione. Resta solo
-  la sequenza solita: migration su Aiven **prima** del deploy del codice (come fatto per
-  `AddDigestPointEmbeddings`), poi integrare `ComitatoFeste.CashExtractor` nella pipeline
-  di import (già fatto in `import-transcribe-aiven.ps1`, mai lanciato contro Aiven).
-
-**Non testato**: estrazione su scala reale (~110 giorni di storico Aiven, qui provata solo
-sui 7 giorni di test locali); frontend su un telefono vero (solo viewport 390×844
-simulato); stato vuoto del Rendiconto senza alcuna `CashEntry` a DB.
+**Non testato**: frontend su un telefono vero (solo viewport 390×844 simulato); stato
+vuoto del Rendiconto senza alcuna `CashEntry` a DB.
 
 ## Domanda aperta
 
