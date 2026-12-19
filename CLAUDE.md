@@ -50,12 +50,17 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   FK — vedi `?w=` e `ImageThumbnailer` sotto) + `AddMemberLastSeenAt` (colonna
   `Members.LastSeenAt`) + **`AddDigestPointEmbeddings`** (tabella
   `DigestPointEmbeddings`, `vector(768)`, estensione `vector` — codice
-  su `develop` e `main`, in produzione dal 21/9/2026, vedi "Assistente AI"). Tutte le
-  migration sono applicate anche ad **Aiven**; l'ultima (`AddDigestPointEmbeddings`,
-  con `CREATE EXTENSION vector` 0.8.6) è stata applicata **a mano il 21/9/2026** con
+  su `develop` e `main`, in produzione dal 21/9/2026, vedi "Assistente AI") +
+  **`AddCashEntries`** (tabella `CashEntries`, vista "Cassa" — vedi sezione omonima
+  sotto). Tutte le migration tranne l'ultima sono applicate anche ad **Aiven**;
+  `AddDigestPointEmbeddings` (con `CREATE EXTENSION vector` 0.8.6) è stata applicata
+  **a mano il 21/9/2026** con
   `dotnet ef database update` (env `COMITATOFESTE_CONNECTION` = Aiven), dopo un
   backup, **prima** del deploy del codice: il codice di `main` la ignora senza
   errori (provato in locale il 21/9: avvio, letture e cascade sui DELETE ok).
+  **`AddCashEntries` è solo locale** (branch `feature/cassa`, dicembre 2026): applicata a
+  `comitatofeste-db` dopo backup (`Backups/cf-local-2026-12-19-pre-cash-entries.dump`), **non**
+  ad Aiven — nessuna migration va ad Aiven senza istruzione esplicita dell'utente.
   Connessione di default in
   `ComitatoFesteDbContextFactory` e in `appsettings.json`, override con env
   `COMITATOFESTE_CONNECTION`.
@@ -260,6 +265,18 @@ Il backend .NET compila pulito e gira contro Postgres locale.
       turno oltre il limite, troppi `pinnedPointIds`), 429 + `Retry-After` oltre i
       limiti, 503 se manca `GEMINI_API_KEY` (`GROQ_API_KEY` è solo l'ultimo ripiego) o
       tutti i modelli sono saturi.
+    - **Cassa** (branch `feature/cassa`, dicembre 2026, non ancora su `develop`/`main` —
+      vedi sezione dedicata sotto): `CashController`, `[TokenAuth]`. `GET /api/cash/entries`
+      (filtri `kind`/`eventName`/`subject` (contiene, case-insensitive)/`from`/`to`,
+      `includeHidden=true` onorato solo per gli admin) e `GET /api/cash/summary` (prospetto
+      calcolato: ultimo saldo noto, entrate/uscite/netto per evento, preventivi raggruppati
+      per soggetto, budget a parte) sono aperti a tutti i membri, come Æsir. Correzioni
+      riservate agli amministratori (`[TokenAuth(MemberRole.Amministratore)]`):
+      `PUT /api/cash/entries/{id}/correct` (sostituzione completa dei campi — semantica PUT,
+      non patch: il frontend rimanda sempre tutto il form —, marca `IsVerified`),
+      `PUT .../hide` e `PUT .../restore` (`IsHidden`, nasconde/ripristina una voce; nascosta
+      non sparisce dal DB, semplicemente non compare più in `summary`/`entries`, e la
+      ri-estrazione non la fa mai ricomparire per lo stesso punto).
     DTO in `Contracts/`, Swagger in Development, CORS dev `localhost:5173/3000`.
     La chiave Groq (solo per `recap`) è risolta da `GroqKey.Resolve()`: env
     `GROQ_API_KEY`, poi file `key.txt` (in `.gitignore`, cercato risalendo
@@ -360,6 +377,42 @@ Il backend .NET compila pulito e gira contro Postgres locale.
     script (senza, il passo fallisce in modo non bloccante).
     Fatto il primo backfill il 21/9/2026: 217 punti (11–17/9) in locale; su Aiven
     680/860, poi completato il 22/9 (vedi "Assistente AI").
+  - `ComitatoFeste.CashExtractor` — console (branch `feature/cassa`, dicembre 2026, non ancora
+    su `develop`/`main`; stessa struttura dell'Embedder): estrae cifre di denaro (saldi, entrate,
+    uscite, preventivi, budget) dai punti della **vista pulita** con un prefiltro regex
+    (`MoneySignalFilter`, generoso apposta per non perdere falsi negativi — € / "euro" / numeri
+    con due decimali, più un elenco ampio di radici italiane legate al denaro) prima di chiamare un
+    LLM, e passa alla stessa catena di modelli di Æsir (`gemini-3.5-flash-lite` →
+    `gemini-3.1-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b`, temperatura 0,
+    JSON strutturato — `CashExtractionClient`, self-contained: un progetto console non può
+    dipendere da `ComitatoFeste.Api`, quindi non riusa `GeminiChatClient`/`GroqRecapClient`, ne è
+    una copia adattata). Riceve l'elenco dei `Subject`/`EventName` già noti a DB (solo se non
+    vuoto — un placeholder letterale nel prompt è trapelato in un `EventName` reale durante il
+    collaudo, 19/12/2026: fix, vedi sotto) per coerenza delle etichette tra un punto e l'altro.
+    **Idempotente e incrementale** come l'Embedder: per ogni punto, hash SHA-256 di
+    `{Autore}:{Testo}` (`InputSha256`), ri-estrae solo se non ci sono ancora voci, l'hash è
+    cambiato o `--reextract`, **ma salta sempre per intero un punto che ha già almeno una voce
+    `IsVerified` o `IsHidden`** (una correzione/esclusione admin blocca la ri-estrazione di
+    quel punto, non solo della singola voce). Strategia di sostituzione: cancella le voce non
+    protette del punto, poi inserisce quelle fresche. Opzioni: `--since <data>`, `--reextract`,
+    `--dry-run`, `--limit <n>`, `--delay-ms <n>` (default 2000), `--group <nome>`. Chiavi via
+    `GeminiKey.Resolve()`/`GroqKey.Resolve()` (almeno una richiesta, salvo `--dry-run`). Nessun
+    exit code speciale per quota esaurita (a differenza dell'Embedder): i punti falliti restano
+    senza hash salvato e vengono ritentati al run successivo. **Collaudato in locale il
+    19/12/2026** sui 217 punti di test (11–17/9): dry-run (57 candidati) → run reale
+    (56 punti, 76 voci, poi 77 dopo il fix sotto) → verificato dal vivo il fallback dell'intera
+    catena (429 su entrambi i Gemini → Groq 120b) e la protezione `IsVerified`/`IsHidden` (hash
+    invariato dopo `--reextract` su un punto con una voce protetta). **Due bug di prompt trovati
+    e corretti durante il collaudo**: (1) lo `Status` dei preventivi veniva marcato `ricevuto`
+    troppo facilmente (es. un elenco informale di cachet stimati trattato come preventivi
+    confermati) — il prompt ora richiede un linguaggio di conferma esplicito, default
+    `sconosciuto`; (2) con `EventName` noti vuoti il prompt includeva un placeholder letterale
+    (`"(nessuno ancora)"`) che un modello ha copiato in un `EventName` reale — ora quella nota è
+    omessa del tutto quando la lista è vuota, con un'istruzione esplicita a non inventare nomi
+    di evento. **Integrato in `import-transcribe-aiven.ps1`** (passo dopo l'Embedder e prima di
+    `close_past_days.py`, non bloccante come l'Embedder; salta con `-SkipCashExtractor`,
+    argomenti extra con `-CashExtractorArgs`), ma **non ancora lanciato contro Aiven/produzione**
+    né verificato lì.
 - `Src/backend/ComitatoFeste.Api/wwwroot/index.html` — frontend
   self-contained (vanilla JS, nessun build), "Comitato feste 87 — Agenda",
   servito dall'API stessa. Note operative in
@@ -402,7 +455,7 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   file). In locale: `dotnet run` dell'API e apri `http://localhost:5065/`,
   oppure servi il file a parte con `?api=`; vedi
   `Src/backend/ComitatoFeste.Api/README.md`.
-  **Quattro viste** nella sidebar (`setView`, ordine Agenda → Æsir → Media →
+  **Cinque viste** nella sidebar (`setView`, ordine Agenda → Cassa → Æsir → Media →
   **Info**; "Info" è la Guida (`viewGuide`, chiave `guide`), rinominata il
   21/9/2026 per avere un'etichetta corta: su mobile la tab bar in fondo ha le
   voci **della stessa larghezza** (`flex:1 1 0`)), titolo in topbar con l'icona
@@ -417,7 +470,38 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   /api/digestpoints` e `PUT /api/digestpoints/{id}/important` **restano a
   DB/backend**, semplicemente non più chiamati dal frontend; una eventuale
   migration di rimozione è rimandata a quando si deciderà il destino finale
-  di quello spazio in sidebar, vedi sezione "Cassa" se presente). **Æsir**
+  di quello spazio in sidebar — **occupato ora da Cassa**, vedi sotto).
+  **Cassa** (`viewCassa`, chiave `cassa`, stessa posizione in sidebar della vecchia
+  "Top" — branch `feature/cassa`, dicembre 2026, non ancora su `develop`/`main`):
+  rendiconto/preventivi calcolati da `GET /api/cash/summary`, cache client
+  (`cashSummary`, ricaricata dopo ogni modifica admin) invalidata solo esplicitamente
+  (`renderCassa(true)`), non ad ogni apertura della vista. Disclaimer fisso in cima
+  ("non è contabilità ufficiale"). Due tab (`cashTab`, riusa lo stesso stile `.fitem`
+  dei filtri Agenda/Media): **Rendiconto** (saldo più recente in evidenza, un gruppo
+  per evento con entrate/uscite/netto colorato verde/rosso, gruppo "Budget" a parte,
+  non sommato) e **Preventivi** (raggruppati per `Subject`, ordine alfabetico). I
+  gruppi riusano le classi CSS `.day`/`.day-head`/`.day-body`/`.chev` dell'accordion
+  Agenda (stesso look, click per espandere/collassare — `cashOpenGroups`), con un
+  proprio handler, non quello della Agenda. Importo: `~` se `isApproximate`, intervallo
+  "da–a" se `amountMax` è presente, suffisso `/persona`/`/pezzo` per `unit != totale`
+  (`amountHtml`). Click su una voce (non sui controlli admin) → `setView("agenda")` +
+  `goToDay()` sul giorno del punto di origine (link di sola giornata, l'Agenda non ha
+  un'ancora per singolo punto). Controlli admin per riga (`isAdmin()`, stesso pattern
+  di `deleteBtnHtml`): matita (`cash-edit-btn`, toggla un form di correzione inline con
+  tutti i campi — `PUT .../correct`, sostituzione completa, vedi sopra) e cestino
+  (`cash-hide-btn`, `PUT .../hide`, con `confirm()`). Un bottone "Voci nascoste"
+  (solo admin, sopra le tab) apre un pannello (`GET /api/cash/entries?includeHidden=true`,
+  filtrato lato client su `isHidden`) con un bottone "Ripristina" per voce (`PUT
+  .../restore`) — altrimenti nascondere una voce sarebbe irreversibile dalla UI (l'API
+  da sola lo permetterebbe, ma senza un modo di *vedere* le voci nascoste per sapere
+  quale ripristinare). **Collaudato in locale il 19/12/2026** a 390px, come lettore
+  (login disattivato e poi con un token `lettore` reale: nessuna icona admin, nessun
+  pannello voci nascoste), come admin (correzione, nascondi→pannello→ripristina, con
+  verifica a DB che `IsVerified`/`IsHidden` si aggiornino), con un link a un punto reale
+  dell'Agenda, e con uno stato di errore simulato (`fetch` sovrascritto per rigettare).
+  **Non testato su un telefono vero**, né lo stato vuoto del Rendiconto senza alcun dato
+  (verificato solo a codice: stessa struttura condizionale degli altri stati vuoti già
+  provati — preventivi/voci nascoste assenti). **Æsir**
   (`viewAesir`, `renderAesir`/`askAesir`) — l'assistente
   AI, voce **al centro** del menu, **visibile a tutti i membri** (dal
   22/9/2026: prima era nascosta ai lettori da `applyRoleUi()`, funzione
@@ -551,7 +635,7 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   (Chrome → menu ⋮ → "Installa app") poi **iPhone/iPad** (Safari → icona di
   condivisione → "Aggiungi alla schermata Home", con nota che le notifiche push su
   iOS servono l'installazione).
-  `sw.js` `CACHE_VERSION` alzato a ogni modifica al frontend (ora v32).
+  `sw.js` `CACHE_VERSION` alzato a ogni modifica al frontend (ora v33).
 - `Export/` — dati sorgente della pipeline sul PC dell'utente:
   `digest_<data>.json`, sottocartella `<data>/` con i media rinominati
   (le sottocartelle `_da-attribuire` / `_conflitto-autore` /
@@ -927,6 +1011,57 @@ prompt injection dai messaggi del gruppo) e dà precedenza ai punti più recenti
   diversi per ruolo, vedi `AssistantLimiter` sopra. Verificato: pgvector 0.8.6 su
   Aiven, 1 GB di storage ampiamente sufficienti (~3 KB/punto).
 
+## Cassa (branch `feature/cassa`, dicembre 2026 — non ancora su `develop`/`main`)
+
+**Stato (19/12/2026)**: backend, estrattore e frontend fatti e collaudati end-to-end in
+locale (DB `comitatofeste-db`, 217 punti di test 11–17/9). **Nessuna migration applicata
+ad Aiven, nessun push/merge**: per istruzione esplicita dell'utente, questo branch commita
+solo in locale finché non arriva un via libera esplicito.
+
+Origine: prompt dell'utente che chiedeva (1) di rimuovere la vista "Top"/Importanti dal
+frontend — **l'utente ha poi corretto la richiesta a metà lavoro**: "puoi anche evitare
+di modificare il db, basta rimuovere la funzionalità a livello di frontend per adesso",
+quindi `IsImportant`/`important`/`PUT .../important` **restano a DB/backend**, solo il
+frontend non li chiama più (vedi "Struttura") — e (2) di aggiungere al suo posto una vista
+"Cassa" che estrae dal digest le cifre di denaro di cui il gruppo parla (saldi, entrate,
+uscite, preventivi per servizi, budget), con citazione sempre riconducibile al punto di
+origine, correggibile/nascondibile dagli admin, **non pensata come contabilità ufficiale**.
+
+Pipeline: `ComitatoFeste.CashExtractor` (vedi "Struttura") legge la vista pulita dei
+`DigestPoint`, scarta quelli senza segnali di denaro (prefiltro regex, deliberatamente
+generoso), ed estrae con la stessa catena di modelli di Æsir una o più `CashEntry` per
+punto (un punto può generare più voci: es. un messaggio che riassume più spese). L'API
+(`CashController`) espone un prospetto calcolato (`GET /api/cash/summary`) e l'elenco
+grezzo filtrabile (`GET /api/cash/entries`); il frontend (vista **Cassa**, vedi
+"Struttura") lo mostra in due tab. **Æsir non usa ancora `CashEntries`** (fuori scopo per
+questo giro, segnalato esplicitamente nel prompt originale).
+
+**Perché un'entità N:1 con `DigestPoint` e non 1:1 come `DigestPointEmbedding`**: un punto
+può contenere più cifre distinte (es. "spese: 25€ di energia, 55€ di gas" → due `CashEntry`
+sullo stesso punto).
+
+**Protezione delle correzioni admin** (`IsVerified`/`IsHidden`): un punto con almeno una
+voce protetta viene saltato **per intero** da una ri-estrazione, non solo quella voce — se
+venisse ri-estratta solo la voce protetta e le altre no, un cambio di testo del punto
+produrrebbe un mix incoerente fra voci vecchie e nuove sullo stesso punto. Collaudato
+esplicitamente (vedi "Struttura" → `ComitatoFeste.CashExtractor`).
+
+**Decisioni ancora da confermare con l'utente** (non implicite nel prompt originale):
+- **Visibilità**: `GET /api/cash/summary`/`entries` sono aperti a tutti i membri (nessun
+  `[TokenAuth(MemberRole.Amministratore)]`), simmetrico ad Æsir — ma il prompt originale
+  non lo specificava esplicitamente, a differenza di Æsir dove è stata una decisione
+  discussa a parte il 22/9/2026. Da confermare prima di un eventuale merge/deploy.
+- **Ordine di deploy**: con la Parte 1 rimasta frontend-only (nessuna `RemoveDigestPointImportant`),
+  l'unica migration di questo branch è `AddCashEntries` — additiva, nessun conflitto
+  d'ordine con `AddDigestPointImportant` o altre migration già in produzione. Resta solo
+  la sequenza solita: migration su Aiven **prima** del deploy del codice (come fatto per
+  `AddDigestPointEmbeddings`), poi integrare `ComitatoFeste.CashExtractor` nella pipeline
+  di import (già fatto in `import-transcribe-aiven.ps1`, mai lanciato contro Aiven).
+
+**Non testato**: estrazione su scala reale (~110 giorni di storico Aiven, qui provata solo
+sui 7 giorni di test locali); frontend su un telefono vero (solo viewport 390×844
+simulato); stato vuoto del Rendiconto senza alcuna `CashEntry` a DB.
+
 ## Domanda aperta
 
 `Members` non ha tabella alias: match sull'autore per `DisplayName`
@@ -939,6 +1074,9 @@ implementarlo.
 
 0. **Assistente AI** (su `develop`): frontend + hardening + deploy
    — vedi sezione "Assistente AI" sopra.
+0bis. **Cassa** (su `feature/cassa`, non ancora su `develop`/`main`): migration su Aiven,
+   integrazione pipeline già fatta ma mai lanciata contro Aiven, conferma con l'utente su
+   visibilità e deploy, aggiornare `docs/CONTEXT.md`/`README.md` — vedi sezione "Cassa" sopra.
 1. Rifinire il frontend (`ComitatoFeste.Api/wwwroot/index.html`): filtro autore, thumbnail ridotte
    lato server, e — con giorni molto densi (~100 punti) — virtualizzazione
    o paginazione delle righe (la sezione espansa è pesante da renderizzare).
