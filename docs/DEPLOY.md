@@ -74,7 +74,7 @@ Nessun'altra configurazione: niente utenti, rete o backup da impostare a mano.
    |---|---|
    | `COMITATOFESTE_CONNECTION` | la stringa Npgsql del passo 1 |
    | `COMITATOFESTE_AUTH_PASSWORD` | la passphrase condivisa del comitato |
-   | `COMITATOFESTE_AUTH_PASSWORD_ADMIN` | *opzionale* — passphrase separata per il ruolo amministratore (eleva il token solo per i membri con `Role=Amministratore`; stellina "importante", nessun limite all'assistente AI). Assente → nessun admin |
+   | `COMITATOFESTE_AUTH_PASSWORD_ADMIN` | *opzionale* — passphrase separata per il ruolo amministratore (eleva il token solo per i membri con `Role=Amministratore`; cancellazione punti, nessun limite all'assistente AI). Assente → nessun admin |
    | `COMITATOFESTE_AUTH_SECRET` | **32+ caratteri casuali, fissi** (senza, ogni redeploy invalida tutti i login) |
    | `GEMINI_API_KEY` | *opzionale* — assistente AI Æsir (embedding delle domande + risposta, con Groq come ripiego). Assente → `POST /api/assistant/ask` risponde 503 |
    | `GROQ_API_KEY` | *opzionale* — solo per generare verbali di giorni non ancora in cache |

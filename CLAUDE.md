@@ -41,8 +41,10 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   `docs/PUSH-NOTIFICHE.md`) + `AddMemberRole` (colonna `Members.Role`,
   CHECK `'lettore'|'amministratore'`, default `lettore` — vedi login sotto) +
   `AddDigestPointImportant` (colonna `DigestPoints.IsImportant`, bool,
-  default `false` — flag "importante" toggleabile solo dagli admin, vedi
-  `PUT /api/digestpoints/{id}/important` sotto) + `AddImageThumbnails`
+  default `false` — flag "importante" toggleabile solo dagli admin via `PUT
+  /api/digestpoints/{id}/important`; endpoint e colonna esistono ancora a
+  DB/backend ma **la vista "Top" che li usava è stata rimossa dal frontend il
+  19/12/2026**, vedi sezione "Struttura") + `AddImageThumbnails`
   (tabella `ImageThumbnails`: WebP ridimensionati e persistiti delle immagini
   servite dagli endpoint blob, chiave UNIQUE `(Kind, SourceId, Width)`, niente
   FK — vedi `?w=` e `ImageThumbnailer` sotto) + `AddMemberLastSeenAt` (colonna
@@ -206,15 +208,10 @@ Il backend .NET compila pulito e gira contro Postgres locale.
       è quello che usa il frontend per caricare l'Agenda un mese alla volta
       invece di tutto lo storico (11/9/2026, dopo che una proiezione a un
       anno di attività ha mostrato che scaricare tutto ogni apertura non
-      avrebbe retto la banda Render, vedi punto 5 sotto). `important=true`
-      ignora `date`/`from`/`to` e restituisce solo i punti flaggati, storico
-      completo: è la query dedicata della vista Importanti, separata da
-      quella (paginata) dell'Agenda — pochi punti anche su base annua, non
-      serve paginarla. Ogni punto porta `authorId` +
-      `authorPhotoUrl` e, per i media, `media.contentUrl`. Senza `type`
-      esplicito la vista è pulita: niente `rumore` e niente vocali non
-      ancora digeriti (audio con `TranscribedAt == null`). Ogni punto porta
-      anche `isImportant`.
+      avrebbe retto la banda Render, vedi punto 5 sotto). Ogni punto porta
+      `authorId` + `authorPhotoUrl` e, per i media, `media.contentUrl`. Senza
+      `type` esplicito la vista è pulita: niente `rumore` e niente vocali non
+      ancora digeriti (audio con `TranscribedAt == null`).
     - `GET /api/digestpoints/bounds` → `{earliest, latest}` (date, fuso Roma;
       entrambe `null` se non c'è ancora nessun punto), i due estremi della
       vista pulita. Il frontend la interroga una volta all'avvio per
@@ -227,13 +224,6 @@ Il backend .NET compila pulito e gira contro Postgres locale.
       ultimi `days` giorni **che hanno media** (prima di `before`). Query
       dedicata della vista Media, che carica 7 giorni alla volta col bottone
       "Giorni precedenti"; `total` è lo storico intero.
-    - `PUT /api/digestpoints/{id}/important {important:bool}` → evidenzia/
-      rimuove il flag "importante" su un punto. `[TokenAuth(MemberRole.
-      Amministratore)]`: 403 se il token non è admin, 401 senza token.
-      Nel frontend è la stellina in alto a destra su ogni card (non sui
-      gruppi foto/documenti), **solo per gli admin** — un bottone on/off,
-      colore pieno `--yellow` da acceso; i lettori non la vedono mai, né
-      qui né in Agenda (`importantBtnHtml`).
     - `GET /api/digestpoints/recap?date=yyyy-MM-dd[&refresh=true][&format=md]`
       → verbale in prosa della giornata, **PDF** di default (`format=md` per
       il Markdown grezzo), `Content-Disposition: attachment`. Il testo è
@@ -379,9 +369,9 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   overlay di login (username membro + passphrase → `POST /api/auth/login`),
   altrimenti carica; il token va in `Authorization: Bearer` su ogni fetch
   JSON, un 401 riporta al login, il bottone "esci" in topbar lo cancella.
-  **Tre fonti dati indipendenti** (`data`/`mediaData`/`importantData`),
-  caricate in parallelo da `load()` all'avvio: l'Agenda **non** scarica più
-  tutto lo storico (vedi sopra il perché), ma un mese alla volta via
+  **Due fonti dati indipendenti** (`data`/`mediaData`), caricate in parallelo
+  da `load()` all'avvio: l'Agenda **non** scarica più tutto lo storico (vedi
+  sopra il perché), ma un mese alla volta via
   `GET /api/digestpoints?from=&to=` — di default il mese di
   `GET /api/digestpoints/bounds`'s `latest` (esteso a includere il mese di
   un eventuale `?date=` più vecchio); un bottone "carica mese precedente" in
@@ -389,9 +379,9 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   quando si è già raggiunto `bounds.earliest`) estende `data` un mese indietro
   alla volta. Il date picker in topbar, se punta a un giorno non ancora
   caricato, fa risalire `goToDay` mese per mese prima di scrollarci (stesso
-  meccanismo, silenzioso). Media carica 7 giorni alla volta ("Giorni precedenti"), Importanti è full-history,
-  ciascuna con la propria query dedicata (`GET /api/digestpoints/media` e
-  `?important=true`) indipendente dal mese caricato in Agenda — vedi sopra.
+  meccanismo, silenzioso). Media carica 7 giorni alla volta ("Giorni precedenti"),
+  con la propria query dedicata (`GET /api/digestpoints/media`) indipendente
+  dal mese caricato in Agenda — vedi sopra.
   `data` raggruppata lato client per giorno Roma in
   un **accordion**: una `<section class="day">` per data, collassata, con
   la timeline verticale (righe alternate sx/dx, badge per tipo) nel
@@ -412,37 +402,27 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   file). In locale: `dotnet run` dell'API e apri `http://localhost:5065/`,
   oppure servi il file a parte con `?api=`; vedi
   `Src/backend/ComitatoFeste.Api/README.md`.
-  **Cinque viste** nella sidebar (`setView`, ordine Agenda → **Top** → Æsir →
-  Media → **Info**; "Top" è la vista Importanti (`viewImportant`, chiave `important`)
-  e "Info" la Guida (`viewGuide`, chiave `guide`), rinominate il 21/9/2026 per avere
-  etichette corte: su mobile la tab bar in fondo ha le 5 voci **della stessa larghezza**
-  (`flex:1 1 0`) e reggono su una riga fino a ~390 px), titolo in topbar con l'icona della vista (`VIEW_ICONS`), a **larghezza
-  fissa uguale per tutte le viste** (`.topbar h1`, `--title-w` 140 px desktop /
-  `--title-w-m` 120 px mobile, il più largo è "Agenda") così il date picker
-  compare sempre nello stesso punto: Agenda
-  (l'accordion sopra), Media (griglia foto/video/documenti per giorno,
-  **non** l'audio — vedi `mediaKind`), e **Importanti**
-  (`viewImportant`/`renderImportant`) — punti con `isImportant=true`, stessi
-  badge di tipo dell'Agenda ma **timeline unica e continua, non raggruppata
-  in accordion**: i punti sono appiattiti in un solo `.rail` (giorno più
-  recente in alto, cronologico nel giorno, come l'Agenda) con un componente
-  separatore (`.date-sep`, una pillola che "buca" la linea verticale del
-  rail, `id="isep-<data>"`) inserito ogni volta che il giorno cambia. La
-  stellina in alto a destra su ogni card (`importantBtnHtml`) esiste **solo
-  per gli admin** (bottone on/off, `PUT .../important`, colore pieno
-  `--yellow` da acceso — niente cerchio/glow) — i lettori non la vedono mai,
-  né qui né in Agenda. Il date picker in topbar è condiviso e attivo anche
-  qui (`goToImportantDay` + `updatePickerFromScroll` esteso): segue lo
-  scroll aggiornandosi sull'ultimo `.date-sep` il cui bordo alto ha superato
-  la propria `scroll-margin-top` (non un `TOPBAR_H` fisso, per restare
-  coerente col punto di arrivo di `goToImportantDay`), e cambiare data nel
-  picker scorre al separatore corrispondente (no-op se quel giorno non ha
-  punti importanti, come `goToDay` in Agenda). **Æsir** (`viewAesir`,
-  `renderAesir`/`askAesir`) — l'assistente
+  **Quattro viste** nella sidebar (`setView`, ordine Agenda → Æsir → Media →
+  **Info**; "Info" è la Guida (`viewGuide`, chiave `guide`), rinominata il
+  21/9/2026 per avere un'etichetta corta: su mobile la tab bar in fondo ha le
+  voci **della stessa larghezza** (`flex:1 1 0`)), titolo in topbar con l'icona
+  della vista (`VIEW_ICONS`), a **larghezza fissa uguale per tutte le viste**
+  (`.topbar h1`, `--title-w` 140 px desktop / `--title-w-m` 120 px mobile, il
+  più largo è "Agenda") così il date picker compare sempre nello stesso
+  punto: Agenda (l'accordion sopra), Media (griglia foto/video/documenti per
+  giorno, **non** l'audio — vedi `mediaKind`). **Vista "Top"/Importanti
+  rimossa dal frontend il 19/12/2026** (branch `feature/cassa`, su richiesta
+  esplicita dell'utente: solo rimozione UI, senza toccare DB/API — colonna
+  `DigestPoints.IsImportant`, il parametro `important` di `GET
+  /api/digestpoints` e `PUT /api/digestpoints/{id}/important` **restano a
+  DB/backend**, semplicemente non più chiamati dal frontend; una eventuale
+  migration di rimozione è rimandata a quando si deciderà il destino finale
+  di quello spazio in sidebar, vedi sezione "Cassa" se presente). **Æsir**
+  (`viewAesir`, `renderAesir`/`askAesir`) — l'assistente
   AI, voce **al centro** del menu, **visibile a tutti i membri** (dal
   22/9/2026: prima era nascosta ai lettori da `applyRoleUi()`, funzione
-  rimossa perché non aveva più nulla da fare — la stellina "importante" e il
-  badge di cancellazione restano invece admin-only, controllati da `isAdmin()`
+  rimossa perché non aveva più nulla da fare — il badge di cancellazione
+  resta invece admin-only, controllato da `isAdmin()`
   al momento del render). `POST /api/assistant/ask` accetta qualunque token
   valido; i limiti per utente/giorno (`AssistantLimiter`) si applicano a
   tutti tranne gli admin, che restano esenti. Pagina con un **volto solo-CSS** (schermata scura + due occhi
@@ -571,7 +551,7 @@ Il backend .NET compila pulito e gira contro Postgres locale.
   (Chrome → menu ⋮ → "Installa app") poi **iPhone/iPad** (Safari → icona di
   condivisione → "Aggiungi alla schermata Home", con nota che le notifiche push su
   iOS servono l'installazione).
-  `sw.js` `CACHE_VERSION` alzato (ora v15).
+  `sw.js` `CACHE_VERSION` alzato a ogni modifica al frontend (ora v32).
 - `Export/` — dati sorgente della pipeline sul PC dell'utente:
   `digest_<data>.json`, sottocartella `<data>/` con i media rinominati
   (le sottocartelle `_da-attribuire` / `_conflitto-autore` /
