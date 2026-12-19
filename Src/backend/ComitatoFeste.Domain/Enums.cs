@@ -43,3 +43,45 @@ public enum MemberRole
     Amministratore,
     Architetto
 }
+
+/// <summary>
+/// Natura di un <see cref="CashEntry"/>, persistita come stringa minuscola ("saldo" | "entrata" |
+/// "uscita" | "preventivo" | "budget") con CHECK lato DB. "Saldo" è una cifra di cassa disponibile
+/// in un dato momento (vedi <see cref="CashEntry.AsOfDate"/>); "entrata"/"uscita" un movimento
+/// puntuale legato a un evento; "preventivo" un'offerta/stima richiesta a un fornitore (vedi
+/// <see cref="CashEntry.Status"/>); "budget" una cifra stanziata/stimata per una voce, non ancora
+/// un movimento reale.
+/// </summary>
+public enum CashEntryKind
+{
+    Saldo,
+    Entrata,
+    Uscita,
+    Preventivo,
+    Budget
+}
+
+/// <summary>
+/// Unità a cui si riferisce <see cref="CashEntry.Amount"/>, persistita come stringa minuscola
+/// ("totale" | "a persona" | "a pezzo") con CHECK lato DB.
+/// </summary>
+public enum CashEntryUnit
+{
+    Totale,
+    APersona,
+    APezzo
+}
+
+/// <summary>
+/// Stato di un preventivo (<see cref="CashEntryKind.Preventivo"/>), persistito come stringa
+/// minuscola ("richiesto" | "ricevuto" | "accettato" | "scartato" | "sconosciuto") con CHECK lato
+/// DB. Non significativo per le altre <see cref="CashEntryKind"/>.
+/// </summary>
+public enum CashEntryStatus
+{
+    Richiesto,
+    Ricevuto,
+    Accettato,
+    Scartato,
+    Sconosciuto
+}

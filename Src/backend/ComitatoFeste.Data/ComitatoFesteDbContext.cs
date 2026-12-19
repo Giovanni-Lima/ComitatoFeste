@@ -21,6 +21,7 @@ public class ComitatoFesteDbContext : DbContext
     public DbSet<ImageThumbnail> ImageThumbnails => Set<ImageThumbnail>();
     public DbSet<Verbale> Verbali => Set<Verbale>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<CashEntry> CashEntries => Set<CashEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

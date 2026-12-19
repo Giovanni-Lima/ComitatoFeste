@@ -25,6 +25,101 @@ namespace ComitatoFeste.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ComitatoFeste.Domain.CashEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("AmountMax")
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateOnly?>("AsOfDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Counterparty")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("DigestPointId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EventName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ExtractedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InputSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsApproximate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsHidden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsVerified")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("totale");
+
+                    b.Property<string>("VatNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DigestPointId");
+
+                    b.ToTable("CashEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CashEntries_Kind", "\"Kind\" IN ('saldo', 'entrata', 'uscita', 'preventivo', 'budget')");
+
+                            t.HasCheckConstraint("CK_CashEntries_Status", "\"Status\" IS NULL OR \"Status\" IN ('richiesto', 'ricevuto', 'accettato', 'scartato', 'sconosciuto')");
+
+                            t.HasCheckConstraint("CK_CashEntries_Unit", "\"Unit\" IN ('totale', 'a persona', 'a pezzo')");
+                        });
+                });
+
             modelBuilder.Entity("ComitatoFeste.Domain.DigestPoint", b =>
                 {
                     b.Property<int>("Id")
@@ -455,6 +550,17 @@ namespace ComitatoFeste.Data.Migrations
                         .HasDatabaseName("UX_Verbali_Group_Date");
 
                     b.ToTable("Verbali", (string)null);
+                });
+
+            modelBuilder.Entity("ComitatoFeste.Domain.CashEntry", b =>
+                {
+                    b.HasOne("ComitatoFeste.Domain.DigestPoint", "DigestPoint")
+                        .WithMany()
+                        .HasForeignKey("DigestPointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DigestPoint");
                 });
 
             modelBuilder.Entity("ComitatoFeste.Domain.DigestPoint", b =>
