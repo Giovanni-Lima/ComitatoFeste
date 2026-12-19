@@ -168,8 +168,15 @@ public sealed class CashExtractionClient
 
     private static string BuildSystemPrompt(string groupName, IReadOnlyList<string> knownSubjects, IReadOnlyList<string> knownEventNames)
     {
-        var subjectsBlock = knownSubjects.Count > 0 ? string.Join(", ", knownSubjects) : "(nessuna ancora)";
-        var eventsBlock = knownEventNames.Count > 0 ? string.Join(", ", knownEventNames) : "(nessuno ancora)";
+        // Se l'elenco è vuoto va OMESSO del tutto dal prompt (non sostituito con un placeholder
+        // testuale tipo "nessuno ancora"): un modello l'ha copiato alla lettera come valore di
+        // "eventName" in un run di prova, scambiandolo per un evento noto chiamato così.
+        var subjectsNote = knownSubjects.Count > 0
+            ? $" Se corrisponde chiaramente a uno di questi soggetti già usati in passato, RIUSA ESATTAMENTE la stessa dicitura: {string.Join(", ", knownSubjects)}."
+            : "";
+        var eventsNote = knownEventNames.Count > 0
+            ? $" Se corrisponde a uno di questi eventi già noti riusa la stessa dicitura: {string.Join(", ", knownEventNames)}."
+            : "";
 
         return $$"""
             Sei un estrattore di dati per il comitato feste "{{groupName}}". Ricevi il testo di UN
@@ -197,10 +204,9 @@ public sealed class CashExtractionClient
               una voce, non ancora un movimento reale), "saldo" (quanto c'è in cassa in un dato
               momento).
             - "subject": di cosa parla la cifra, breve (es. "bibite", "affitto palco", "premio
-              tombolata"). Se corrisponde chiaramente a uno di questi soggetti già usati in passato,
-              RIUSA ESATTAMENTE la stessa dicitura per coerenza: {{subjectsBlock}}
-            - "eventName": l'evento/iniziativa collegata, se individuabile. Se corrisponde a uno già
-              noto riusa la stessa dicitura: {{eventsBlock}}. Altrimenti null.
+              tombolata").{{subjectsNote}}
+            - "eventName": l'evento/iniziativa collegata, se individuabile dal testo stesso;
+              altrimenti null. NON inventare un nome di evento che il testo non menziona.{{eventsNote}}
             - "counterparty": fornitore/persona/ente controparte, se nominato; altrimenti null.
             - "amount": l'importo (o l'estremo inferiore se è un intervallo). "amountMax": l'estremo
               superiore se il testo indica un intervallo ("tra 200 e 300"), altrimenti null.
