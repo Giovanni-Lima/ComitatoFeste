@@ -166,7 +166,7 @@ Console.WriteLine(fuzzy
     ? $"dedup fuzzy: ON (soglia {fuzzyThreshold:0.00}, finestra ±{fuzzyWindowMin:0.#} min)"
     : "dedup fuzzy: OFF");
 
-int totInserted = 0, totDup = 0, totFuzzy = 0, totMediaDup = 0, totMedia = 0, totMissing = 0, totMembers = 0;
+int totInserted = 0, totDup = 0, totFuzzy = 0, totMediaDup = 0, totMedia = 0, totMissing = 0, totMembers = 0, totAppointments = 0;
 
 foreach (var file in files)
 {
@@ -182,6 +182,7 @@ foreach (var file in files)
     Console.WriteLine($"  membri creati ........ {r.MembersCreated}");
     Console.WriteLine($"  media salvati ........ {r.MediaStored}");
     Console.WriteLine($"  media mancanti ....... {r.MediaFilesMissing}");
+    Console.WriteLine($"  appuntamenti creati .. {r.AppointmentsCreated}");
     foreach (var w in r.Warnings)
         Console.WriteLine($"  ! {w}");
 
@@ -192,11 +193,13 @@ foreach (var file in files)
     totMedia += r.MediaStored;
     totMissing += r.MediaFilesMissing;
     totMembers += r.MembersCreated;
+    totAppointments += r.AppointmentsCreated;
 }
 
 Console.WriteLine($"\n== totale: {files.Count} file, {totInserted} punti, " +
                   $"{totDup} dup esatti, {totFuzzy} dup fuzzy, {totMediaDup} dup media, " +
-                  $"{totMembers} membri, {totMedia} media ({totMissing} mancanti) ==");
+                  $"{totMembers} membri, {totMedia} media ({totMissing} mancanti), " +
+                  $"{totAppointments} appuntamenti ==");
 
 // Niente notifica push qui: nella pipeline normale l'Importer è sempre seguito dal
 // Transcriber, che notifica una sola volta a processo completato (vedi PushHook lì).

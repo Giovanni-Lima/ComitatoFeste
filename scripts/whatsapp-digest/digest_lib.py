@@ -109,6 +109,13 @@ def media_text(sender, ext, caption, override, n=1):
 TRANSCRIPT_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".transcript_cache.json")
 
 
+def _attach_appointment(entry, appointments, time_, sender):
+    """Se (time_, sender) è in `appointments`, aggiunge entry["appointment"]."""
+    hit = appointments.get((time_, sender))
+    if hit:
+        entry["appointment"] = {"date": hit["date"], "label": hit["label"]}
+
+
 def _load_transcript_cache(path):
     if path and os.path.isfile(path):
         with open(path, encoding="utf-8") as f:
@@ -120,7 +127,7 @@ def build_digest(date, curated, media_overrides, curated_system=None,
                   extra_skip_media=None, extra_skip_label="esclusioni specifiche del giorno",
                   src=None, export=None, parsed_full_path=None,
                   checkpoint_path=None, audio_curated=None, audio_merges=None,
-                  text_merges=None, transcript_cache_path=None):
+                  text_merges=None, transcript_cache_path=None, appointments=None):
     """Genera Export/digest_<date>.json + Export/<date>/ a partire dai messaggi
     già parsati, applicando curatela testo (`curated`/`curated_system`) e
     didascalie media (`media_overrides`).
@@ -155,6 +162,14 @@ def build_digest(date, curated, media_overrides, curated_system=None,
     posto esce un'unica entry ancorata a (anchor_time, anchor_sender).
     Regola di curatela: il raggruppamento vale per messaggi entro 30 minuti
     l'uno dall'altro.
+
+    appointments: dict opzionale (time, sender) -> {"date": "yyyy-MM-dd", "label": ...}
+    per agganciare un appuntamento/scadenza futura all'entry generata da quel
+    messaggio (vedi CLAUDE.md, sezione "Prossimi appuntamenti" — mai estrazione
+    automatica via LLM, solo a mano in curatela). La chiave usa lo stesso
+    (time, sender) grezzo di CURATED/MEDIA_OVERRIDES; per un'entry nata da
+    audio_merges/text_merges usa (anchor_time, anchor_sender). Il campo
+    "appointment" finisce nel JSON solo se la chiave trova una entry generata.
     """
     src = src or SRC
     export = export or EXPORT
@@ -165,6 +180,7 @@ def build_digest(date, curated, media_overrides, curated_system=None,
     audio_curated = audio_curated or {}
     audio_merges = audio_merges or []
     text_merges = text_merges or []
+    appointments = appointments or {}
     transcript_cache = _load_transcript_cache(transcript_cache_path or TRANSCRIPT_CACHE_PATH)
 
     merged_filenames = {fn for group in audio_merges for fn in group["members"]}
@@ -223,8 +239,10 @@ def build_digest(date, curated, media_overrides, curated_system=None,
                     continue
                 used_curated_keys.add(key)
                 typ, text = hit
-                entries.append({"date": date, "time": time_, "author": author, "type": typ,
-                                 "text": text, "file": None})
+                entry = {"date": date, "time": time_, "author": author, "type": typ,
+                         "text": text, "file": None}
+                _attach_appointment(entry, appointments, time_, sender)
+                entries.append(entry)
             else:
                 skipped_text.append((time_, sender))
             continue
@@ -278,17 +296,22 @@ def build_digest(date, curated, media_overrides, curated_system=None,
             transcript = transcript_cache.get(fname)
             if transcript:
                 entry["transcript"] = transcript
+            _attach_appointment(entry, appointments, time_, sender)
             entries.append(entry)
             continue
 
     for group in audio_merges:
-        entries.append({"date": date, "time": group["anchor_time"],
-                         "author": AUTHOR_ALIASES.get(group["anchor_sender"], group["anchor_sender"]),
-                         "type": group["type"], "text": group["text"], "file": None})
+        entry = {"date": date, "time": group["anchor_time"],
+                 "author": AUTHOR_ALIASES.get(group["anchor_sender"], group["anchor_sender"]),
+                 "type": group["type"], "text": group["text"], "file": None}
+        _attach_appointment(entry, appointments, group["anchor_time"], group["anchor_sender"])
+        entries.append(entry)
     for group in text_merges:
-        entries.append({"date": date, "time": group["anchor_time"],
-                         "author": AUTHOR_ALIASES.get(group["anchor_sender"], group["anchor_sender"]),
-                         "type": group["type"], "text": group["text"], "file": None})
+        entry = {"date": date, "time": group["anchor_time"],
+                 "author": AUTHOR_ALIASES.get(group["anchor_sender"], group["anchor_sender"]),
+                 "type": group["type"], "text": group["text"], "file": None}
+        _attach_appointment(entry, appointments, group["anchor_time"], group["anchor_sender"])
+        entries.append(entry)
 
     stale = existing_before - kept_filenames
     if stale:
@@ -320,6 +343,9 @@ def build_digest(date, curated, media_overrides, curated_system=None,
         print(f"vocali classificati rumore in curatela, scartati: {len(skipped_audio_noise)}")
     if extra_skip_media:
         print(f"{extra_skip_label}: {len(skipped_extra)}")
+    if appointments:
+        n_appt = sum(1 for e in entries if "appointment" in e)
+        print(f"appuntamenti agganciati: {n_appt}/{len(appointments)}")
 
     # Checkpoint (regola 6/9/2026): traccia l'ultimo messaggio letto di questa giornata, così da
     # poter ripartire da lì se la curatela viene interrotta a metà. A giornata completata e

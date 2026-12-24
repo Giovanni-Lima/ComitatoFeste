@@ -25,6 +25,37 @@ namespace ComitatoFeste.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ComitatoFeste.Domain.Appointment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DigestPointId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("EventDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DigestPointId");
+
+                    b.HasIndex("EventDate");
+
+                    b.ToTable("Appointments", (string)null);
+                });
+
             modelBuilder.Entity("ComitatoFeste.Domain.CashEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -550,6 +581,17 @@ namespace ComitatoFeste.Data.Migrations
                         .HasDatabaseName("UX_Verbali_Group_Date");
 
                     b.ToTable("Verbali", (string)null);
+                });
+
+            modelBuilder.Entity("ComitatoFeste.Domain.Appointment", b =>
+                {
+                    b.HasOne("ComitatoFeste.Domain.DigestPoint", "DigestPoint")
+                        .WithMany()
+                        .HasForeignKey("DigestPointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DigestPoint");
                 });
 
             modelBuilder.Entity("ComitatoFeste.Domain.CashEntry", b =>

@@ -339,6 +339,21 @@ public sealed class DigestImporter
             _db.DigestPoints.Add(point);
             result.PointsInserted++;
 
+            if (entry.Appointment is not null
+                && DateOnly.TryParseExact(entry.Appointment.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var eventDate)
+                && !string.IsNullOrWhiteSpace(entry.Appointment.Label))
+            {
+                _db.Appointments.Add(new Appointment
+                {
+                    DigestPoint = point,
+                    EventDate = RomeTime.ToInstant(eventDate, TimeOnly.MinValue),
+                    Label = entry.Appointment.Label.Trim(),
+                    CreatedAt = DateTimeOffset.UtcNow,
+                });
+                result.AppointmentsCreated++;
+            }
+
             if (!string.IsNullOrWhiteSpace(entry.File))
             {
                 var (mediaType, mime) = MediaKind.Resolve(entry.File);

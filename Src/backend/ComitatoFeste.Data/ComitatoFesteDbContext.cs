@@ -22,6 +22,7 @@ public class ComitatoFesteDbContext : DbContext
     public DbSet<Verbale> Verbali => Set<Verbale>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<CashEntry> CashEntries => Set<CashEntry>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

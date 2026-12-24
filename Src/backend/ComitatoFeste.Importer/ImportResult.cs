@@ -19,5 +19,7 @@ public sealed class ImportResult
     public int MediaStored { get; set; }
     public int MediaFilesMissing { get; set; }
 
+    public int AppointmentsCreated { get; set; }
+
     public List<string> Warnings { get; } = new();
 }

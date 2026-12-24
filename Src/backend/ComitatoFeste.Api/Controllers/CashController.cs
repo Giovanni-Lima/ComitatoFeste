@@ -111,7 +111,7 @@ public sealed class CashController : ControllerBase
                 Subject = g.Key,
                 Entries = g.OrderByDescending(r => r.OccurredAt).ToList(),
             })
-            .OrderBy(g => g.Subject, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Entries.Max(e => e.OccurredAt))
             .ToList();
 
         var budget = rows.Where(r => r.Kind == "budget").OrderByDescending(r => r.OccurredAt).ToList();

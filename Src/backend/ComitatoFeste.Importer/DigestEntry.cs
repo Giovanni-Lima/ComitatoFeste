@@ -38,4 +38,23 @@ public sealed class DigestEntry
     /// </summary>
     [JsonPropertyName("transcript")]
     public string? Transcript { get; set; }
+
+    /// <summary>
+    /// Appuntamento/scadenza futura individuata a mano in curatela (vedi CLAUDE.md, sezione
+    /// "Prossimi appuntamenti"): se presente, <see cref="DigestImporter"/> crea un
+    /// <see cref="ComitatoFeste.Domain.Appointment"/> collegato al punto, solo quando il punto
+    /// viene effettivamente inserito (non sui duplicati).
+    /// </summary>
+    [JsonPropertyName("appointment")]
+    public AppointmentEntry? Appointment { get; set; }
+}
+
+/// <summary>Forma: <c>{date, label}</c>, vedi <see cref="DigestEntry.Appointment"/>.</summary>
+public sealed class AppointmentEntry
+{
+    [JsonPropertyName("date")]
+    public string Date { get; set; } = "";
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
 }
