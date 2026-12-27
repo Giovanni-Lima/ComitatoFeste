@@ -212,6 +212,24 @@ def _skip(time_, fname):
 
 TEXT_MERGES = [
     {
+        "anchor_time": "23:41", "anchor_sender": "Serena Di Stefano",
+        "type": "info",
+        "text": (
+            "Prenotazioni delle calze della Befana: Serena Di Stefano chiede "
+            "conferma del conteggio che ha (Maria Buttari 2, Emilio Caniglia "
+            "25, Dante Caniglia 1, Giovanni Lima 3, più 2 di una sua amica), "
+            "con 4 prevendite ancora disponibili; Maddalena gliene aveva "
+            "chieste 5 e bisogna capire come fare. Anche Costantino Mariani "
+            "ne cerca 2. Maria Buttari e Giovanni Lima confermano le proprie."
+        ),
+        "members": [
+            ["23:16", "Costantino Mariani"], ["23:18", "Serena Di Stefano"],
+            ["23:19", "Ilenia Piccozzi"], ["23:29", "Alessandra Toracchio"],
+            ["23:41", "Serena Di Stefano"], ["23:43", "Maria Buttari"],
+            ["23:43", "Giovanni Lima"], ["23:44", "Serena Di Stefano"],
+        ],
+    },
+    {
         "anchor_time": "09:11", "anchor_sender": "Alessandra Toracchio",
         "type": "info",
         "text": (
