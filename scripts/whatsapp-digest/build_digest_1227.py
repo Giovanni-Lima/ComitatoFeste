@@ -3,7 +3,8 @@
 """Digest del 2026-12-27 — solo dati di curatela, logica comune in digest_lib.py.
 
 Giorno dopo la Tombolata: complimenti ed esultanze (rumore, scartati), conferma
-di 25 calze e bilancio della serata scritto da Emilio Caniglia.
+di 25 calze, bilancio della serata scritto da Emilio Caniglia e, a tarda sera,
+prospetto di Capodanno (PDF) con le correzioni ai tavoli.
 """
 import os
 import sys
@@ -32,8 +33,46 @@ CURATED = {
         "costituzione formale del Comitato."),
 }
 
-MEDIA_OVERRIDES = {}
+MEDIA_OVERRIDES = {
+    (DATE, "23:02", "Emilio Caniglia", "report comitato.xlsx - CAPODANNO.pdf"):
+        "Emilio Caniglia condivide il prospetto del Cenone di Capodanno: "
+        "tavoli e coperti (totali: 212 adulti, 40 bambini sotto, 10 bambini "
+        "sopra, 3 seggioloni), acconti 4285€ e saldi 3005€, per un totale di "
+        "7290€ versati al Ragno (3820€ il 24/12, 1000€ il 26/12, 2470€ il "
+        "27/12).",
+}
+
+TEXT_MERGES = [
+    {
+        "anchor_time": "23:16", "anchor_sender": "Serena Di Stefano",
+        "type": "info",
+        "text": (
+            "Correzioni al prospetto di Capodanno: Serena Di Stefano segnala "
+            "due errori al suo tavolo (sono 8 adulti e 2 bambini sotto) e "
+            "Antonio Aceto ne segnala al tavolo di Innocenza (7 adulti e 5 "
+            "bambini, tutti sopra). Emilio Caniglia spera che il Ragno non "
+            "faccia storie per i bambini sopra."
+        ),
+        "members": [
+            ["23:16", "Serena Di Stefano"], ["23:17", "Serena Di Stefano"],
+            ["23:26", "Serena Di Stefano"], ["23:33", "Antonio Aceto"],
+            ["23:41", "Emilio Caniglia"],
+        ],
+    },
+    {
+        "anchor_time": "23:56", "anchor_sender": "Serena Di Stefano",
+        "type": "info",
+        "text": (
+            "Serena Di Stefano dice che domattina chiamerà Emilio Caniglia per "
+            "spiegargli l'errore, e che non vede perché il Ragno dovrebbe fare "
+            "storie se ci sono esigenze che i bambini stiano vicino ai genitori."
+        ),
+        "members": [
+            ["23:56", "Serena Di Stefano"], ["23:57", "Serena Di Stefano"],
+        ],
+    },
+]
 
 if __name__ == "__main__":
-    build_digest(DATE, CURATED, MEDIA_OVERRIDES,
+    build_digest(DATE, CURATED, MEDIA_OVERRIDES, text_merges=TEXT_MERGES,
                  src=SRC, export=EXPORT, parsed_full_path=PARSED_FULL)

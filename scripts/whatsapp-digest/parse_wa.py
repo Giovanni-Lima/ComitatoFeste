@@ -11,7 +11,7 @@ MSG_START = re.compile(r"^(\d{2})/(\d{2})/(\d{2}), (\d{2}):(\d{2}) - (.*)$")
 # trovato il 14/9/2026 con "elenco aziende per contributo feste.pdf": senza
 # spazio nella classe di caratteri il file veniva letto come testo normale,
 # non riconosciuto come media.
-FILE_RE = re.compile(r"^([A-Za-z0-9_\-][A-Za-z0-9_\- ]*\.[A-Za-z0-9]+) \(file allegato\)$")
+FILE_RE = re.compile(r"^([A-Za-z0-9_\-][A-Za-z0-9_\-. ]*\.[A-Za-z0-9]+) \(file allegato\)$")
 EDIT_MARK = "<Questo messaggio è stato modificato>"
 
 
