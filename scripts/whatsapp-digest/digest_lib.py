@@ -206,6 +206,7 @@ def build_digest(date, curated, media_overrides, curated_system=None,
     skipped_audio_merged = []
     skipped_audio_noise = []
     used_curated_keys = set()
+    seen_media = set()
 
     for m in msgs:
         time_, sender, kind = m["time"], m["sender"], m["kind"]
@@ -249,6 +250,10 @@ def build_digest(date, curated, media_overrides, curated_system=None,
 
         if kind == "media":
             fname = m["file"]
+            # il .txt a volte ripete la stessa riga-allegato: una entry sola
+            if (time_, sender, fname) in seen_media:
+                continue
+            seen_media.add((time_, sender, fname))
             ext = os.path.splitext(fname)[1]
             if ext.lower() in (".webp", ".gif"):
                 skipped_stickers.append((time_, sender, fname))

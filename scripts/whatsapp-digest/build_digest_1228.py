@@ -22,7 +22,7 @@ CURATED = {
         "Emilio Caniglia risponde a Serena Di Stefano che va benissimo: il "
         "problema dei bambini è solo per il Ragno, per ragioni che non gli "
         "sono comprensibili."),
-    ("13:19", "Costantino Mariani"): ("info",
+    ("13:18", "Costantino Mariani"): ("info",
         "Costantino Mariani comunica che gli servono in totale 4 calze (le 2 "
         "già chieste più altre 2)."),
     ("16:10", "Emilio Caniglia"): ("decisione",
@@ -59,6 +59,16 @@ AUDIO_MERGES = [
     },
 ]
 
+MEDIA_OVERRIDES = {
+    (DATE, "22:49", "Emilio Caniglia",
+     "report comitato.xlsx - CAPODANNO 28.12 bis.pdf"):
+        "Emilio Caniglia condivide il prospetto del Cenone di Capodanno "
+        "aggiornato al 28/12: 207 adulti, 40 bambini sotto, 17 bambini sopra, "
+        "3 seggioloni; acconti 4285€ e saldi 6230€, per un totale di 10515€ "
+        "versati al Ragno (3820€ il 24/12, 1000€ il 26/12, 2470€ il 27/12, "
+        "3225€ il 28/12).",
+}
+
 APPOINTMENTS = {
     ("16:10", "Emilio Caniglia"): {
         "date": "2026-12-29",
@@ -68,6 +78,6 @@ APPOINTMENTS = {
 }
 
 if __name__ == "__main__":
-    build_digest(DATE, CURATED, {}, text_merges=TEXT_MERGES,
+    build_digest(DATE, CURATED, MEDIA_OVERRIDES, text_merges=TEXT_MERGES,
                  audio_merges=AUDIO_MERGES, appointments=APPOINTMENTS,
                  src=SRC, export=EXPORT, parsed_full_path=PARSED_FULL)
